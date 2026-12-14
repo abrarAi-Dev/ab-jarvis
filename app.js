@@ -399,7 +399,18 @@ function loadJsonKey(key) {
   }
 }
 
-function loadSyncConfig() { return loadJsonKey(SYNC_CONFIG_KEY); }
+// AB's own Supabase project, pre-filled so each device only needs email
+// sign-in. The publishable key is browser-safe: Row Level Security still
+// guards the data, and only AB's signed-in account can read/write his row.
+const DEFAULT_SYNC_CONFIG = {
+  url: "https://dftkrqaydzqicqfzwegm.supabase.co",
+  anonKey: "sb_publishable_aRQsvbX1DE7pGi7YU0I6WA_1DVhWnkt",
+  email: ""
+};
+
+function loadSyncConfig() {
+  return Object.assign({}, DEFAULT_SYNC_CONFIG, loadJsonKey(SYNC_CONFIG_KEY) || {});
+}
 function loadSyncSession() { return loadJsonKey(SYNC_SESSION_KEY); }
 
 function loadSyncMeta() {
