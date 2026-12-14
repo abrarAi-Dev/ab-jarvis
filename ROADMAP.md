@@ -31,23 +31,32 @@ Working now, stored only in that browser's localStorage:
 Not connected yet, shown as placeholders in the app: calendar, email summary,
 files search, smart home. No fake data is presented as real.
 
-### Phase 1b — Automatic sync account (needs AB approval to create)
+### Phase 1b — Supabase free sync (chosen by AB Dec 14, 2026; client built)
 
-To make Windows, Mac, and phone update each other automatically, Jarvis needs
-a small sync backend. Free options to evaluate together before creating
-anything:
+AB chose the **Supabase free tier** over Firebase free tier and local-only.
+The sync client, database schema, and setup guide are built:
 
-- **Supabase free tier** — Postgres + auth + row-level security. Good fit:
-  one row per item, per-user access rules, realtime updates.
-- **Firebase free tier (Spark)** — Firestore + auth, realtime sync built in.
-  Watch free-tier read/write limits.
-- **Local-only alternative** — keep export/import, or sync the JSON file
-  through a folder AB already trusts. No new account at all.
+- [`supabase/schema.sql`](supabase/schema.sql) — one `jarvis_state` row per
+  user (whole Jarvis state as JSON), Row Level Security so a signed-in user
+  can only read/write their own row. Idempotent; safe to re-run.
+- [`SYNC-SETUP.md`](SYNC-SETUP.md) — exact free steps AB does himself.
+- Client (plain `fetch`, no libraries): paste Project URL + anon/publishable
+  key + email, sign in with a 6-digit email code, pull on load, debounced
+  auto-push after local changes, Sync now, sign out. Conflict rule is
+  last-write-wins with an on-screen warning when both sides changed.
+  Sync settings/tokens stay in each browser's localStorage and are excluded
+  from JSON exports. The app refuses a pasted service_role/secret key.
 
-Rules whichever is chosen: AB approves the account creation, free tier only,
-no card required, per-device permission checks enforced on the server (not
-just hidden in the UI), export/delete-my-data always available, and
-confidential work data stays out until AB explicitly allows a category.
+**Sync is not active yet.** Creating the Supabase account/project, running
+the schema, and signing in on each device are AB's steps (no account was
+created for him, no purchases). Until then Jarvis remains fully local-only
+with export/import. Free-tier caveats (project pausing on inactivity, email
+rate limits) are documented in SYNC-SETUP.md to verify in the dashboard.
+
+Standing rules still apply: free tier only, no card, export/delete-my-data
+always available, and confidential work data stays out until AB explicitly
+allows a category. Per-device permission toggles are still a local record;
+server-enforced per-category permissions are a later refinement if wanted.
 
 ## Phase 2 — Windows / macOS companion
 
@@ -92,8 +101,9 @@ A small desktop companion so Jarvis can do things a browser tab cannot:
 - Local-first: data lives on the device until AB turns sync on.
 - Per-device permissions: tasks, reminders, notes, money, health, voice can
   each be allowed or denied per device (money defaults to off for new
-  devices). In Phase 1 these toggles are a local record; from Phase 1b they
-  must be enforced by the sync backend.
+  devices). These toggles are currently a local record; the sync backend
+  enforces per-user access (RLS), and per-category enforcement can be added
+  later if AB wants it.
 - Least access: read-only where possible, folder-by-folder for files,
   account-by-account for calendar/email.
 - No confidential council/member/donor/youth data in Jarvis, and no

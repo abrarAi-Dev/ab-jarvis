@@ -15,7 +15,7 @@
     <div class="orb" aria-hidden="true"></div>
     <h1>AB Jarvis</h1>
     <p id="greeting">Good day, AB.</p>
-    <p class="muted">Phase 1: local-first web app. Your data stays in this browser until you export it or approve a sync account later.</p>
+    <p class="muted">Local-first web app. Your data stays in this browser unless you connect your own free Supabase sync below.</p>
     <div class="row">
       <button id="speakLinesBtn" type="button">Speak morning lines</button>
       <button id="speakBriefBtn" type="button">Speak morning brief</button>
@@ -95,7 +95,7 @@
 
     <section class="card" aria-labelledby="devicesHeading">
       <h2 id="devicesHeading">Devices &amp; permissions</h2>
-      <p class="muted"><strong>Local device registry only.</strong> Listing a device here does not connect or sync it yet. Permissions below are saved on this device as your intended settings for when sync is approved and connected.</p>
+      <p class="muted"><strong>Local device registry.</strong> Listing a device here records your intended permissions for it. A device actually syncs only after you sign in to Supabase sync on that device (below).</p>
       <div class="row">
         <input id="deviceName" type="text" placeholder="Device name, e.g. Windows PC">
         <select id="deviceType">
@@ -108,10 +108,37 @@
   </div>
 
   <section class="card" aria-labelledby="syncHeading">
-    <h2 id="syncHeading">Sync (manual, for now)</h2>
-    <p>Windows, Mac, and phone can share the same Jarvis data today by export/import: export on one device, import on the next. Automatic account sync is Phase 1b and needs your approval before any free sync account is created. See <a href="ROADMAP.md">ROADMAP.md</a>.</p>
+    <h2 id="syncHeading">Sync — Supabase (Phase 1b)</h2>
+    <p>Connect your own free Supabase project so Windows, Mac, and phone share the same Jarvis data automatically. Sync stays <strong>off</strong> until you finish the one-time setup in <a href="SYNC-SETUP.md">SYNC-SETUP.md</a> and sign in here. Settings and sign-in tokens are stored only in this browser, never in exports. Never paste the <em>service_role</em> / secret key — only the anon / publishable key.</p>
+    <div class="stack">
+      <label>Supabase Project URL
+        <input id="syncUrl" type="url" placeholder="https://your-project.supabase.co" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Anon / publishable key
+        <input id="syncAnonKey" type="password" placeholder="anon or sb_publishable_… key" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Email for sign-in code
+        <input id="syncEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      </label>
+    </div>
     <div class="row">
-      <button id="exportBtn" type="button">Export JSON</button>
+      <button id="saveSyncSettingsBtn" type="button">Save settings</button>
+      <button id="sendCodeBtn" type="button" class="secondary">Send sign-in code</button>
+    </div>
+    <div class="row">
+      <input id="syncCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
+      <button id="verifyCodeBtn" type="button" class="secondary">Verify code</button>
+    </div>
+    <div class="row">
+      <button id="syncNowBtn" type="button">Sync now</button>
+      <button id="signOutBtn" type="button" class="secondary">Sign out</button>
+    </div>
+    <p id="cloudStatus" class="output" role="status">Sync not configured on this device. Jarvis works fully local-only.</p>
+
+    <h3>Manual sync (export / import)</h3>
+    <p class="muted">Still available with or without Supabase: export on one device, import on the next. Exports contain your Jarvis data only — no sync settings or tokens.</p>
+    <div class="row">
+      <button id="exportBtn" type="button" class="secondary">Export JSON</button>
       <label class="fileLabel">Import JSON <input id="importFile" type="file" accept="application/json,.json"></label>
     </div>
     <p id="syncStatus" class="muted" role="status"></p>
@@ -129,7 +156,7 @@
   </section>
 
   <footer>
-    <p><small>Original by Abrar Shariff Mohammed. Local browser only in Phase 1; nothing is uploaded. Concept found via Luke Builds AI.</small></p>
+    <p><small>Original by Abrar Shariff Mohammed. Local-first; data uploads only to your own Supabase project if you connect sync. Concept found via Luke Builds AI.</small></p>
   </footer>
 </main>
 <script src="app.js"></script>

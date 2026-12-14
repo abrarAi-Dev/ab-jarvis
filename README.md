@@ -6,7 +6,7 @@ across Windows PC, Mac, and phone in phases. Free tools only, privacy first.
 Live page: https://abrarai-dev.github.io/ab-jarvis/
 (v1 verified live Dec 13, 2026 evening)
 
-## What works now (Phase 1, local-first PWA)
+## What works now (Phase 1 + 1b, local-first PWA)
 
 - Morning lines and a spoken morning brief from your saved Jarvis data
 - Tasks, reminders, notes / content ideas
@@ -16,18 +16,26 @@ Live page: https://abrarai-dev.github.io/ab-jarvis/
 - Voice commands where the browser supports them (best in Chrome/Edge),
   typed commands everywhere, and speech output
 - Device registry with per-device permission toggles (a local record of the
-  permissions you intend — devices are not connected or synced yet)
-- Export / import JSON to carry the same data between Windows, Mac, and phone
+  permissions you intend for each device)
+- **Supabase sync (Phase 1b, built, off until you connect it):** email-code
+  sign-in, pull on load, debounced auto-push after changes, Sync now, and
+  last-write-wins conflict reporting. AB chose Supabase free tier on
+  Dec 14, 2026. Creating the Supabase account/project is AB's own step —
+  see [SYNC-SETUP.md](SYNC-SETUP.md) and
+  [`supabase/schema.sql`](supabase/schema.sql). Until that setup is done,
+  sync is not active and nothing is uploaded.
+- Export / import JSON to carry the same data between Windows, Mac, and
+  phone (exports never include sync settings or tokens)
 - Installable PWA with an offline app shell (manifest + service worker)
 
-Everything is stored in that browser's localStorage. Nothing is uploaded.
+Everything is stored in that browser's localStorage first. Data uploads only
+to AB's own Supabase project, only after he connects sync and signs in.
 
 ## Not connected yet
 
 Calendar, email summary, files search, and smart home are placeholders in
-the app, clearly marked not connected. Automatic account sync, Windows/macOS
-companion apps, and the phone voice-call interface are planned in
-[ROADMAP.md](ROADMAP.md). A real phone-number call would need an approved
+the app, clearly marked not connected. Windows/macOS companion apps and the
+phone voice-call interface are planned in [ROADMAP.md](ROADMAP.md). A real phone-number call would need an approved
 provider and a cost check first — no purchases by default.
 
 ## Run it locally

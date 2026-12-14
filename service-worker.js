@@ -1,7 +1,7 @@
 // AB Jarvis service worker: cache the app shell so it opens offline.
 // All paths are relative, so this works both at a domain root and under
 // a GitHub Pages subpath such as /ab-jarvis/.
-const CACHE_NAME = "ab-jarvis-v1";
+const CACHE_NAME = "ab-jarvis-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -29,6 +29,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  // Never intercept sync/API calls (e.g. Supabase): only the app shell is cached.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );

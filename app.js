@@ -1,7 +1,9 @@
-// AB Jarvis Phase 1 - local-first browser assistant.
-// Everything is stored in this browser's localStorage. Nothing is uploaded.
-// Automatic sync across Windows/Mac/phone is a later phase (see ROADMAP.md);
-// today you can move data between devices with Export/Import JSON.
+// AB Jarvis - local-first browser assistant.
+// Everything is stored in this browser's localStorage first.
+// Phase 1b adds optional Supabase sync (see SYNC-SETUP.md): only after AB
+// creates his own free project, pastes its URL + anon key, and signs in
+// does anything upload, and only to that project. No sync configured =
+// fully local, exactly like Phase 1. Export/Import JSON also still works.
 
 "use strict";
 
@@ -15,6 +17,11 @@ const MORNING_LINES = [
 
 const PERMISSION_KEYS = ["tasks", "reminders", "notes", "money", "health", "voice"];
 const STORAGE_KEY = "abjarvis-v1";
+// Sync settings/session live under separate keys so they can never leak
+// into the Jarvis state, a JSON export, or the synced row.
+const SYNC_CONFIG_KEY = "abjarvis-sync-config";
+const SYNC_SESSION_KEY = "abjarvis-sync-session";
+const SYNC_META_KEY = "abjarvis-sync-meta";
 
 function emptyState() {
   return {
@@ -56,8 +63,31 @@ function loadState() {
 
 let state = loadState();
 
-function saveState() {
+function saveState(options) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  // Local edits mark the data dirty and schedule an auto-sync (if signed in).
+  // Applying freshly pulled remote data passes { fromSync: true } so it does
+  // not immediately push itself back.
+  if (!options || !options.fromSync) {
+    markLocalChanged();
+    scheduleAutoSync();
+  }
+}
+
+// Strip anything sync-related from a state object before exporting,
+// importing, or uploading it. Defense in depth: sync config/session are
+// stored under separate keys and should never be inside state at all.
+function cleanState(source) {
+  const copy = Object.assign(emptyState(), source || {});
+  delete copy.sync;
+  delete copy.syncConfig;
+  delete copy.syncSession;
+  delete copy.config;
+  delete copy.session;
+  delete copy.access_token;
+  delete copy.refresh_token;
+  delete copy.anonKey;
+  return copy;
 }
 
 function makeId() {
@@ -137,10 +167,12 @@ const MODE_TEXT = {
     "Keep confidential work details out of Jarvis until you approve what may sync."
 };
 
-function setMode(mode) {
+function setMode(mode, persist) {
   if (!MODE_TEXT[mode]) return;
   state.mode = mode;
-  saveState();
+  // render() passes persist=false so merely drawing the page never counts
+  // as a local change or triggers a sync.
+  if (persist !== false) saveState();
   el("modePanel").textContent = MODE_TEXT[mode];
 }
 
@@ -182,7 +214,7 @@ function renderDevices() {
   }
   wrap.innerHTML = state.devices.map((device) =>
     "<div class='device'><h3>" + escapeHtml(device.name) +
-    " <span class='muted'>(" + escapeHtml(device.type) + ", not connected yet)</span></h3>" +
+    " <span class='muted'>(" + escapeHtml(device.type) + ")</span></h3>" +
     "<div class='perms'>" +
     PERMISSION_KEYS.map((key) =>
       "<label class='check'><input type='checkbox' data-perm='" + device.id + ":" + key + "'" +
@@ -195,7 +227,7 @@ function renderDevices() {
 
 function render() {
   renderBrief();
-  setMode(state.mode || "home");
+  setMode(state.mode || "home", false);
   el("speechToggle").checked = Boolean(state.speech);
   renderList("taskList", state.tasks, (task) => task.text);
   renderList("reminderList", state.reminders, (r) => r.text + (r.when ? " — " + r.when.replace("T", " ") : ""));
@@ -307,7 +339,8 @@ function startVoice() {
 // ---------- Export / import (manual sync) ----------
 
 function exportJson() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  // cleanState guarantees no sync settings or tokens ride along in exports.
+  const blob = new Blob([JSON.stringify(cleanState(state), null, 2)], { type: "application/json" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = "ab-jarvis-export.json";
@@ -315,7 +348,7 @@ function exportJson() {
   URL.revokeObjectURL(link.href);
   el("syncStatus").textContent =
     "Exported. Move this file to your other device (Windows, Mac, or phone) and import it there. " +
-    "Treat the file as private: it contains everything saved in Jarvis.";
+    "Treat the file as private: it contains your Jarvis data (sync settings and tokens are excluded).";
 }
 
 function importJson(file) {
@@ -326,7 +359,7 @@ function importJson(file) {
       if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.tasks)) {
         throw new Error("not an AB Jarvis export");
       }
-      state = Object.assign(emptyState(), parsed);
+      state = cleanState(parsed);
       saveState();
       render();
       el("syncStatus").textContent = "Imported. This device now shows the exported Jarvis data.";
@@ -337,6 +370,378 @@ function importJson(file) {
     }
   };
   reader.readAsText(file);
+}
+
+// ---------- Supabase sync (Phase 1b, optional) ----------
+//
+// Plain fetch() against Supabase's REST APIs; no external libraries.
+// - Auth:  POST {url}/auth/v1/otp     (email a 6-digit code)
+//          POST {url}/auth/v1/verify  (exchange the code for a session)
+//          POST {url}/auth/v1/token?grant_type=refresh_token
+// - Data:  GET/POST {url}/rest/v1/jarvis_state  (PostgREST, RLS-protected)
+// Config, session tokens, and sync bookkeeping live only in this browser's
+// localStorage under their own keys. They are never exported or uploaded.
+//
+// Conflict rule (kept simple on purpose): last write wins. Sync pulls first;
+// if the cloud copy changed since this device last synced AND this device
+// also has unsynced edits, whichever side changed most recently wins and
+// the status line says a conflict happened and which copy was kept.
+
+let autoSyncTimer = null;
+let syncInFlight = false;
+
+function loadJsonKey(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    return value && typeof value === "object" ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function loadSyncConfig() { return loadJsonKey(SYNC_CONFIG_KEY); }
+function loadSyncSession() { return loadJsonKey(SYNC_SESSION_KEY); }
+
+function loadSyncMeta() {
+  return loadJsonKey(SYNC_META_KEY) ||
+    { lastRemoteUpdatedAt: "", localChangedAt: "", dirty: false };
+}
+
+function saveSyncMeta(meta) {
+  localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta));
+}
+
+function markLocalChanged() {
+  const meta = loadSyncMeta();
+  meta.dirty = true;
+  meta.localChangedAt = new Date().toISOString();
+  saveSyncMeta(meta);
+}
+
+function cloudStatus(text) {
+  const node = el("cloudStatus");
+  if (node) node.textContent = text;
+}
+
+function syncConfigured(config) {
+  return Boolean(config && config.url && config.anonKey);
+}
+
+function isSignedIn() {
+  const session = loadSyncSession();
+  return Boolean(session && session.access_token && session.user_id);
+}
+
+// Refuse the all-powerful key. Anon/publishable keys are fine in a browser
+// because Row Level Security still guards the data; service_role/secret
+// keys bypass RLS and must never be pasted into Jarvis.
+function looksLikeSecretKey(key) {
+  if (key.startsWith("sb_secret_")) return true;
+  const parts = key.split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(
+        atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"))
+      );
+      if (payload && payload.role === "service_role") return true;
+    } catch (error) {
+      // Not a readable JWT; let Supabase itself judge it.
+    }
+  }
+  return false;
+}
+
+function readSyncForm() {
+  return {
+    url: el("syncUrl").value.trim().replace(/\/+$/, ""),
+    anonKey: el("syncAnonKey").value.trim(),
+    email: el("syncEmail").value.trim()
+  };
+}
+
+function validateSyncConfig(config, needEmail) {
+  if (!config.url || !config.anonKey) {
+    return "Paste your Supabase Project URL and anon / publishable key first (see SYNC-SETUP.md).";
+  }
+  if (!/^https:\/\/[^\s/]+/.test(config.url)) {
+    return "The Project URL should look like https://your-project.supabase.co";
+  }
+  if (looksLikeSecretKey(config.anonKey)) {
+    return "That looks like the service_role / secret key. Never paste that into Jarvis. Use the anon / publishable key instead.";
+  }
+  if (needEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)) {
+    return "Enter the email address you want the sign-in code sent to.";
+  }
+  return "";
+}
+
+function saveSyncSettings() {
+  const config = readSyncForm();
+  const problem = validateSyncConfig(config, false);
+  if (problem) { cloudStatus(problem); return null; }
+  localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(config));
+  cloudStatus(isSignedIn()
+    ? "Sync settings saved on this device. You are signed in; tap Sync now any time."
+    : "Sync settings saved on this device. Next: Send sign-in code.");
+  return config;
+}
+
+function fillSyncForm() {
+  const config = loadSyncConfig();
+  if (config) {
+    el("syncUrl").value = config.url || "";
+    el("syncAnonKey").value = config.anonKey || "";
+    el("syncEmail").value = config.email || "";
+  }
+  if (isSignedIn()) {
+    const session = loadSyncSession();
+    cloudStatus("Signed in to sync" + (session.email ? " as " + session.email : "") +
+      ". Changes auto-sync; Sync now forces it.");
+  } else if (syncConfigured(config)) {
+    cloudStatus("Sync settings saved. Send a sign-in code to connect this device.");
+  }
+}
+
+async function supabaseFetch(config, path, options) {
+  const opts = options || {};
+  const headers = Object.assign(
+    { apikey: config.anonKey, "Content-Type": "application/json" },
+    opts.headers || {}
+  );
+  let response;
+  try {
+    response = await fetch(config.url + path, {
+      method: opts.method || "GET",
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+  } catch (error) {
+    throw new Error("Could not reach Supabase. Check the Project URL and your connection. " +
+      "If the free project paused from inactivity, resume it in the Supabase dashboard, then try again.");
+  }
+  let data = null;
+  const text = await response.text();
+  if (text) {
+    try { data = JSON.parse(text); } catch (error) { data = null; }
+  }
+  if (!response.ok) {
+    const detail = (data && (data.msg || data.message || data.error_description || data.error)) || "";
+    const err = new Error("Supabase said no (" + response.status + ")" + (detail ? ": " + detail : "."));
+    err.status = response.status;
+    throw err;
+  }
+  return data;
+}
+
+function storeSession(data, email) {
+  if (!data || !data.access_token || !data.user || !data.user.id) {
+    throw new Error("Sign-in response was incomplete. Try sending a fresh code.");
+  }
+  const session = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || "",
+    expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+    user_id: data.user.id,
+    email: data.user.email || email || ""
+  };
+  localStorage.setItem(SYNC_SESSION_KEY, JSON.stringify(session));
+  return session;
+}
+
+async function sendSignInCode() {
+  const config = saveSyncSettings() || readSyncForm();
+  const problem = validateSyncConfig(config, true);
+  if (problem) { cloudStatus(problem); return; }
+  localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(config));
+  cloudStatus("Sending sign-in code to " + config.email + "…");
+  try {
+    await supabaseFetch(config, "/auth/v1/otp", {
+      method: "POST",
+      body: { email: config.email, create_user: true }
+    });
+    cloudStatus("Code sent to " + config.email + ". Type the 6-digit code and tap Verify code. " +
+      "(Check spam if it does not arrive; free email sending is rate-limited.)");
+  } catch (error) {
+    cloudStatus(error.message);
+  }
+}
+
+async function verifySignInCode() {
+  const config = loadSyncConfig() || readSyncForm();
+  const problem = validateSyncConfig(config, true);
+  if (problem) { cloudStatus(problem); return; }
+  const code = el("syncCode").value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    cloudStatus("Type the 6-digit code from your email first.");
+    return;
+  }
+  cloudStatus("Verifying code…");
+  try {
+    const data = await supabaseFetch(config, "/auth/v1/verify", {
+      method: "POST",
+      body: { type: "email", email: config.email, token: code }
+    });
+    const session = storeSession(data, config.email);
+    el("syncCode").value = "";
+    cloudStatus("Signed in as " + session.email + ". Syncing…");
+    await syncNow();
+  } catch (error) {
+    cloudStatus(error.message + " Codes expire quickly; send a fresh one if needed.");
+  }
+}
+
+async function refreshSession(config, session) {
+  if (!session.refresh_token) throw new Error("Session expired. Send a fresh sign-in code.");
+  const data = await supabaseFetch(config, "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST",
+    body: { refresh_token: session.refresh_token }
+  });
+  return storeSession(data, session.email);
+}
+
+// Return a session whose access token is still valid, refreshing if needed.
+async function validSession(config) {
+  let session = loadSyncSession();
+  if (!session || !session.access_token) {
+    throw new Error("Not signed in on this device. Send a sign-in code first.");
+  }
+  if (session.expires_at && session.expires_at - Date.now() < 60000) {
+    session = await refreshSession(config, session);
+  }
+  return session;
+}
+
+function authHeaders(session) {
+  return { Authorization: "Bearer " + session.access_token };
+}
+
+async function pullRemote(config, session) {
+  const rows = await supabaseFetch(
+    config,
+    "/rest/v1/jarvis_state?select=data,updated_at&user_id=eq." +
+      encodeURIComponent(session.user_id),
+    { headers: authHeaders(session) }
+  );
+  return Array.isArray(rows) && rows.length ? rows[0] : null;
+}
+
+async function pushLocal(config, session) {
+  const rows = await supabaseFetch(config, "/rest/v1/jarvis_state", {
+    method: "POST",
+    headers: Object.assign(authHeaders(session), {
+      Prefer: "resolution=merge-duplicates,return=representation"
+    }),
+    body: {
+      user_id: session.user_id,
+      data: cleanState(state),
+      updated_at: new Date().toISOString()
+    }
+  });
+  const row = Array.isArray(rows) && rows.length ? rows[0] : null;
+  const meta = loadSyncMeta();
+  meta.dirty = false;
+  meta.lastRemoteUpdatedAt = row && row.updated_at ? row.updated_at : new Date().toISOString();
+  saveSyncMeta(meta);
+  return meta.lastRemoteUpdatedAt;
+}
+
+function applyRemote(remote) {
+  state = cleanState(remote.data);
+  saveState({ fromSync: true });
+  render();
+  const meta = loadSyncMeta();
+  meta.dirty = false;
+  meta.lastRemoteUpdatedAt = remote.updated_at || "";
+  saveSyncMeta(meta);
+}
+
+// Pull first, then decide. Last write wins; conflicts are reported, never
+// silently merged.
+async function syncNow() {
+  const config = loadSyncConfig();
+  if (!syncConfigured(config)) {
+    cloudStatus("Sync is not configured on this device yet. See SYNC-SETUP.md; Jarvis keeps working local-only.");
+    return;
+  }
+  if (syncInFlight) return;
+  syncInFlight = true;
+  cloudStatus("Syncing…");
+  try {
+    let session = await validSession(config);
+    let remote;
+    try {
+      remote = await pullRemote(config, session);
+    } catch (error) {
+      if (error.status !== 401) throw error;
+      session = await refreshSession(config, session);
+      remote = await pullRemote(config, session);
+    }
+
+    const meta = loadSyncMeta();
+    if (!remote) {
+      await pushLocal(config, session);
+      cloudStatus("First sync done: this device's Jarvis data is now in your Supabase project. " +
+        "Sign in the same way on Windows, Mac, and phone.");
+      return;
+    }
+
+    const remoteChanged = remote.updated_at !== meta.lastRemoteUpdatedAt;
+    if (!remoteChanged) {
+      if (meta.dirty) {
+        await pushLocal(config, session);
+        cloudStatus("Synced: your latest changes are uploaded.");
+      } else {
+        cloudStatus("Already in sync. Nothing to upload or download.");
+      }
+      return;
+    }
+
+    if (!meta.dirty) {
+      applyRemote(remote);
+      cloudStatus("Synced: downloaded the newest Jarvis data from your other device.");
+      return;
+    }
+
+    // Both sides changed since this device last synced: newest change wins.
+    const localTime = Date.parse(meta.localChangedAt || "") || 0;
+    const remoteTime = Date.parse(remote.updated_at || "") || 0;
+    if (localTime >= remoteTime) {
+      await pushLocal(config, session);
+      cloudStatus("Conflict: this device and the cloud both changed. This device changed most " +
+        "recently, so its copy was kept and uploaded (last write wins).");
+    } else {
+      applyRemote(remote);
+      cloudStatus("Conflict: this device and the cloud both changed. The cloud copy changed most " +
+        "recently, so it was kept and downloaded here (last write wins).");
+    }
+  } catch (error) {
+    cloudStatus("Sync failed: " + error.message + " Your local data is safe in this browser.");
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+function scheduleAutoSync() {
+  if (!syncConfigured(loadSyncConfig()) || !isSignedIn()) return;
+  clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(() => { syncNow(); }, 2500);
+}
+
+async function signOutSync() {
+  const config = loadSyncConfig();
+  const session = loadSyncSession();
+  if (config && session && session.access_token) {
+    try {
+      await supabaseFetch(config, "/auth/v1/logout", {
+        method: "POST",
+        headers: authHeaders(session)
+      });
+    } catch (error) {
+      // Signing out locally matters most; a failed server call is fine.
+    }
+  }
+  localStorage.removeItem(SYNC_SESSION_KEY);
+  cloudStatus("Signed out on this device. Local Jarvis data stays here; sync settings are kept for next time.");
 }
 
 // ---------- Wiring ----------
@@ -406,6 +811,12 @@ function wire() {
     el("deviceName").value = "";
   });
 
+  el("saveSyncSettingsBtn").addEventListener("click", saveSyncSettings);
+  el("sendCodeBtn").addEventListener("click", sendSignInCode);
+  el("verifyCodeBtn").addEventListener("click", verifySignInCode);
+  el("syncNowBtn").addEventListener("click", syncNow);
+  el("signOutBtn").addEventListener("click", signOutSync);
+
   el("exportBtn").addEventListener("click", exportJson);
   el("importFile").addEventListener("change", (event) => {
     if (event.target.files && event.target.files[0]) importJson(event.target.files[0]);
@@ -463,3 +874,9 @@ function wire() {
 
 wire();
 render();
+fillSyncForm();
+// Pull the newest synced data on load when this device is signed in.
+// With no sync configured this does nothing and Jarvis stays local-only.
+if (syncConfigured(loadSyncConfig()) && isSignedIn()) {
+  syncNow();
+}

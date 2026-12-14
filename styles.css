@@ -23,7 +23,8 @@ a { color: #7dd3fc; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 18px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 header .row { justify-content: center; }
-input[type="text"], input[type="number"], input[type="datetime-local"], input[type="time"], select {
+input[type="text"], input[type="number"], input[type="datetime-local"], input[type="time"],
+input[type="url"], input[type="email"], input[type="password"], select {
   flex: 1 1 160px; padding: 12px; border-radius: 10px; border: 0; font-size: 16px;
 }
 button, .fileLabel {
@@ -34,6 +35,9 @@ button.secondary { background: #1e2c5e; color: #fff; }
 button.small { padding: 4px 10px; font-size: 13px; }
 .fileLabel input { display: none; }
 .check { display: inline-flex; gap: 6px; align-items: center; }
+.stack { display: grid; gap: 10px; margin: 10px 0; }
+.stack label { display: grid; gap: 4px; font-size: 14px; color: #aebadd; }
+.stack input { width: 100%; }
 .muted { color: #aebadd; }
 .output { background: #0a1433; border-radius: 10px; padding: 12px; margin-top: 10px; white-space: pre-line; }
 .list { list-style: none; padding: 0; margin: 10px 0 0; }
