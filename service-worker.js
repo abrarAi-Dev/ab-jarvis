@@ -1,7 +1,7 @@
 // AB Jarvis service worker: cache the app shell so it opens offline.
 // All paths are relative, so this works both at a domain root and under
 // a GitHub Pages subpath such as /ab-jarvis/.
-const CACHE_NAME = "ab-jarvis-v4";
+const CACHE_NAME = "ab-jarvis-v5";
 const APP_SHELL = [
   "./",
   "./index.html",

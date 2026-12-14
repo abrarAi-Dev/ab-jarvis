@@ -13,17 +13,25 @@
 <body>
 <main>
   <header class="hero">
-    <p class="eyebrow">Personal AI system</p>
-    <div class="orb" aria-hidden="true"><span class="orbCore"></span></div>
-    <h1>AB <span class="gold">Jarvis</span></h1>
-    <p id="greeting" class="greeting">Good day, AB.</p>
-    <ol id="lines" class="heroLines" aria-label="Morning lines"></ol>
-    <p class="muted heroSub">Local-first web app. Your data stays in this browser unless you connect your own free Supabase sync below.</p>
-    <div class="row heroActions">
-      <button id="speakLinesBtn" type="button">Speak morning lines</button>
-      <button id="speakBriefBtn" type="button" class="secondary">Speak morning brief</button>
-      <button id="voiceBtn" type="button" class="secondary">Voice command</button>
-      <label class="check"><input type="checkbox" id="speechToggle" checked> Speech replies</label>
+    <div class="heroTop">
+      <p class="eyebrow">Personal AI system</p>
+      <p class="heroMeta" aria-hidden="true">Windows — Mac — Phone</p>
+    </div>
+    <p class="heroSide" aria-hidden="true">AB / 01</p>
+    <div class="heroStage">
+      <div class="orb" aria-hidden="true"><span class="orbCore"></span></div>
+      <h1><span class="heroAB">AB</span><span class="gold heroJarvis">Jarvis</span></h1>
+      <p id="greeting" class="greeting">Good day, AB.</p>
+      <ol id="lines" class="heroLines" aria-label="Morning lines"></ol>
+    </div>
+    <div class="heroFoot">
+      <p class="muted heroSub">Local-first web app. Your data stays in this browser unless you connect your own free Supabase sync below.</p>
+      <div class="row heroActions">
+        <button id="speakLinesBtn" type="button">Speak morning lines</button>
+        <button id="speakBriefBtn" type="button" class="secondary">Speak morning brief</button>
+        <button id="voiceBtn" type="button" class="secondary">Voice command</button>
+        <label class="check"><input type="checkbox" id="speechToggle" checked> Speech replies</label>
+      </div>
     </div>
     <p id="voiceStatus" class="muted" role="status"></p>
     <div class="chips" aria-hidden="true">

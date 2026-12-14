@@ -140,4 +140,13 @@ A small desktop companion so Jarvis can do things a browser tab cannot:
   sections, reveal-on-scroll, polished controls, reduced-motion support.
   Pattern only; none of the creator's assets/text/branding were used. All
   existing IDs, sync, modes, voice, and localStorage behavior preserved;
-  service worker cache bumped to ab-jarvis-v4. Built locally, not yet pushed.
+  service worker cache bumped to ab-jarvis-v4. Pushed live Dec 14, 2026
+  (commit 65dd91f).
+- Marcelo Design X reel (facebook.com/reel/1768135230901687, "STOP designing
+  the same boring hero sections"), shared by AB Dec 14, 2026: pattern applied
+  to the Jarvis hero only, making it distinctive and editorial with oversized
+  stacked typography, an asymmetric offset layout, a vertical side label, and
+  the orb and morning-lines panel layered behind/over the type. Pattern only;
+  none of the creator's assets/text/branding were used. Every ID, feature,
+  sync behavior, and app.js logic preserved; service worker cache bumped to
+  ab-jarvis-v5. Built locally, not yet pushed.
