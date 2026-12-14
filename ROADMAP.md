@@ -130,3 +130,14 @@ A small desktop companion so Jarvis can do things a browser tab cannot:
   providers (Twilio and similar), written cost check, AB approval before
   any purchase. Reminder rule above still applies: only raise it after
   Jarvis is fully built and in regular use, when it is worth the cost.
+
+## Design reference (AB, Dec 14, 2026)
+
+- Sean - UX Designer reel (facebook.com/reel/2352198528958880): premium
+  Claude-built portfolio website showcase. Pattern applied to Jarvis on
+  Dec 14, 2026 (AB: "Do for both", Jarvis and portfolio): cinematic hero
+  with the morning lines, glass cards, refined gold/navy palette, numbered
+  sections, reveal-on-scroll, polished controls, reduced-motion support.
+  Pattern only; none of the creator's assets/text/branding were used. All
+  existing IDs, sync, modes, voice, and localStorage behavior preserved;
+  service worker cache bumped to ab-jarvis-v4. Built locally, not yet pushed.

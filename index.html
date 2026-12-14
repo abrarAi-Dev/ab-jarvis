@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#050b1f">
+  <meta name="theme-color" content="#04081a">
+  <meta name="description" content="AB Jarvis: a local-first personal assistant with morning lines, tasks, reminders, voice commands, and optional Supabase sync across Windows, Mac, and phone.">
   <title>AB Jarvis</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -11,21 +12,30 @@
 </head>
 <body>
 <main>
-  <header>
-    <div class="orb" aria-hidden="true"></div>
-    <h1>AB Jarvis</h1>
-    <p id="greeting">Good day, AB.</p>
-    <p class="muted">Local-first web app. Your data stays in this browser unless you connect your own free Supabase sync below.</p>
-    <div class="row">
+  <header class="hero">
+    <p class="eyebrow">Personal AI system</p>
+    <div class="orb" aria-hidden="true"><span class="orbCore"></span></div>
+    <h1>AB <span class="gold">Jarvis</span></h1>
+    <p id="greeting" class="greeting">Good day, AB.</p>
+    <ol id="lines" class="heroLines" aria-label="Morning lines"></ol>
+    <p class="muted heroSub">Local-first web app. Your data stays in this browser unless you connect your own free Supabase sync below.</p>
+    <div class="row heroActions">
       <button id="speakLinesBtn" type="button">Speak morning lines</button>
-      <button id="speakBriefBtn" type="button">Speak morning brief</button>
-      <button id="voiceBtn" type="button">Voice command</button>
+      <button id="speakBriefBtn" type="button" class="secondary">Speak morning brief</button>
+      <button id="voiceBtn" type="button" class="secondary">Voice command</button>
       <label class="check"><input type="checkbox" id="speechToggle" checked> Speech replies</label>
     </div>
     <p id="voiceStatus" class="muted" role="status"></p>
+    <div class="chips" aria-hidden="true">
+      <span class="chip">Local-first</span>
+      <span class="chip">Supabase sync ready</span>
+      <span class="chip">Voice in &amp; out</span>
+      <span class="chip">Windows · Mac · Phone</span>
+    </div>
   </header>
 
-  <section class="card" aria-labelledby="commandHeading">
+  <section class="card reveal" aria-labelledby="commandHeading">
+    <p class="cardEyebrow">01 · Command</p>
     <h2 id="commandHeading">Command</h2>
     <p class="muted">Try: <em>add task call Diane</em>, <em>add reminder drink water</em>, <em>add idea video topic</em>, <em>morning lines</em>, <em>commute mode</em>, <em>office mode</em>.</p>
     <div class="row">
@@ -35,31 +45,33 @@
     <div id="out" class="output" role="status">Ready.</div>
   </section>
 
-  <section class="card" aria-labelledby="briefHeading">
+  <section class="card reveal featured" aria-labelledby="briefHeading">
+    <p class="cardEyebrow">02 · Briefing</p>
     <h2 id="briefHeading">Morning brief</h2>
     <div id="brief"></div>
-    <h3>Morning lines</h3>
-    <ol id="lines"></ol>
   </section>
 
-  <section class="card" aria-labelledby="modeHeading">
+  <section class="card reveal" aria-labelledby="modeHeading">
+    <p class="cardEyebrow">03 · Mode</p>
     <h2 id="modeHeading">Mode</h2>
-    <div class="row">
+    <div class="row modeRow">
       <button type="button" data-mode="home">Home</button>
-      <button type="button" data-mode="commute">Commute mode</button>
-      <button type="button" data-mode="office">Office mode</button>
+      <button type="button" data-mode="commute" class="secondary">Commute mode</button>
+      <button type="button" data-mode="office" class="secondary">Office mode</button>
     </div>
     <div id="modePanel" class="output"></div>
   </section>
 
   <div class="grid">
-    <section class="card" aria-labelledby="tasksHeading">
+    <section class="card reveal" aria-labelledby="tasksHeading">
+      <p class="cardEyebrow">04 · Focus</p>
       <h2 id="tasksHeading">Tasks</h2>
       <div class="row"><input id="taskInput" type="text" placeholder="New task"><button id="addTaskBtn" type="button">Add</button></div>
       <ul id="taskList" class="list"></ul>
     </section>
 
-    <section class="card" aria-labelledby="remindersHeading">
+    <section class="card reveal" aria-labelledby="remindersHeading">
+      <p class="cardEyebrow">05 · Time</p>
       <h2 id="remindersHeading">Reminders</h2>
       <div class="row"><input id="reminderInput" type="text" placeholder="Reminder"><input id="reminderWhen" type="datetime-local"></div>
       <button id="addReminderBtn" type="button">Add reminder</button>
@@ -67,13 +79,15 @@
       <p class="muted">Reminders are shown here. Background notifications come with the companion/PWA notification phase.</p>
     </section>
 
-    <section class="card" aria-labelledby="notesHeading">
+    <section class="card reveal" aria-labelledby="notesHeading">
+      <p class="cardEyebrow">06 · Ideas</p>
       <h2 id="notesHeading">Notes &amp; content ideas</h2>
       <div class="row"><input id="noteInput" type="text" placeholder="Note or content idea"><button id="addNoteBtn" type="button">Add</button></div>
       <ul id="noteList" class="list"></ul>
     </section>
 
-    <section class="card" aria-labelledby="moneyHeading">
+    <section class="card reveal" aria-labelledby="moneyHeading">
+      <p class="cardEyebrow">07 · Money</p>
       <h2 id="moneyHeading">Money tracker</h2>
       <div class="row">
         <input id="moneyLabel" type="text" placeholder="Label, e.g. groceries">
@@ -86,14 +100,16 @@
       <p class="muted">Manual entries only. No bank connection.</p>
     </section>
 
-    <section class="card" aria-labelledby="healthHeading">
+    <section class="card reveal" aria-labelledby="healthHeading">
+      <p class="cardEyebrow">08 · Health</p>
       <h2 id="healthHeading">Health reminders</h2>
       <div class="row"><input id="healthInput" type="text" placeholder="e.g. drink water, walk, eye break"><input id="healthWhen" type="time"></div>
       <button id="addHealthBtn" type="button">Add health reminder</button>
       <ul id="healthList" class="list"></ul>
     </section>
 
-    <section class="card" aria-labelledby="devicesHeading">
+    <section class="card reveal" aria-labelledby="devicesHeading">
+      <p class="cardEyebrow">09 · Devices</p>
       <h2 id="devicesHeading">Devices &amp; permissions</h2>
       <p class="muted"><strong>Local device registry.</strong> Listing a device here records your intended permissions for it. A device actually syncs only after you sign in to Supabase sync on that device (below).</p>
       <div class="row">
@@ -107,9 +123,10 @@
     </section>
   </div>
 
-  <section class="card" aria-labelledby="syncHeading">
+  <section class="card reveal" aria-labelledby="syncHeading">
+    <p class="cardEyebrow">10 · Sync</p>
     <h2 id="syncHeading">Sync — Supabase (Phase 1b)</h2>
-    <p>Connect your own free Supabase project so Windows, Mac, and phone share the same Jarvis data automatically. Sync stays <strong>off</strong> until you finish the one-time setup in <a href="SYNC-SETUP.md">SYNC-SETUP.md</a> and sign in here. Settings and sign-in tokens are stored only in this browser, never in exports. Never paste the <em>service_role</em> / secret key — only the anon / publishable key.</p>
+    <p>Your free Supabase project is pre-filled below, so each device only needs email sign-in to share the same Jarvis data across Windows, Mac, and phone. Sync stays <strong>off</strong> on a device until you sign in here. Settings and sign-in tokens are stored only in this browser, never in exports. Never paste the <em>service_role</em> / secret key — only the anon / publishable key. Setup reference: <a href="SYNC-SETUP.md">SYNC-SETUP.md</a>.</p>
     <div class="stack">
       <label>Supabase Project URL
         <input id="syncUrl" type="url" placeholder="https://your-project.supabase.co" autocomplete="off" spellcheck="false">
@@ -144,9 +161,10 @@
     <p id="syncStatus" class="muted" role="status"></p>
   </section>
 
-  <section class="card" aria-labelledby="laterHeading">
+  <section class="card reveal" aria-labelledby="laterHeading">
+    <p class="cardEyebrow">11 · Roadmap</p>
     <h2 id="laterHeading">Coming later — not connected</h2>
-    <ul class="list">
+    <ul class="list laterList">
       <li><strong>Calendar</strong> — not connected. No events are read or shown yet.</li>
       <li><strong>Email summary</strong> — not connected. No mail is read yet.</li>
       <li><strong>Files search</strong> — not connected. No files are searched yet; the companion apps (Phase 2) will ask per-folder permission first.</li>
