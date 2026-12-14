@@ -1,1 +1,137 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AB Jarvis</title><style>body{font-family:system-ui,sans-serif;background:#050b1f;color:#fff;margin:0;padding:28px}main{max-width:860px;margin:auto}.orb{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#7dd3fc,#2563eb 55%,transparent 72%);margin:24px auto;box-shadow:0 0 70px #2563eb}input{width:100%;padding:15px;border-radius:12px;border:0;font-size:18px}button{background:#ffc400;border:0;padding:14px 20px;border-radius:12px;font-weight:700;margin:12px 8px 0 0}.card{background:#101c42;padding:18px;border-radius:16px;margin-top:18px;line-height:1.6}</style></head><body><main><h1>AB Jarvis</h1><div class="orb"></div><p>Good day, AB. I am your simple browser Jarvis. Add tasks, hear your morning lines, plan one clear next step.</p><input id="cmd" placeholder="Type: add task call Diane, or morning lines"><button onclick="run()">Run</button><button onclick="speak(lines.join('. '))">Speak morning lines</button><div class="card" id="out">Ready.</div><div class="card"><b>Tasks</b><ul id="tasks"></ul></div><script>const lines=['I am the best','I can do it','God is always with me','I am a winner','Today is my day'];let saved=JSON.parse(localStorage.getItem('abjarvis')||'[]');function render(){tasks.innerHTML=saved.map(t=>'<li>'+t+'</li>').join('')}function speak(t){speechSynthesis.speak(new SpeechSynthesisUtterance(t))}function run(){let v=cmd.value.trim();if(v.toLowerCase().startsWith('add task')){saved.push(v.slice(8).trim());localStorage.setItem('abjarvis',JSON.stringify(saved));render();out.textContent='Added. One clear next step saved.';speak('Added, AB.')}else if(v.toLowerCase().includes('morning')){out.innerHTML=lines.join('<br>');speak(lines.join('. '))}else{out.textContent='I heard: '+v+'. Try add task, or morning lines.'}}render()</script><p><small>Original by Abrar Shariff Mohammed. Local browser only, tasks stay on this device. Credits: concept found via Luke Builds AI.</small></p></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050b1f">
+  <title>AB Jarvis</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="orb" aria-hidden="true"></div>
+    <h1>AB Jarvis</h1>
+    <p id="greeting">Good day, AB.</p>
+    <p class="muted">Phase 1: local-first web app. Your data stays in this browser until you export it or approve a sync account later.</p>
+    <div class="row">
+      <button id="speakLinesBtn" type="button">Speak morning lines</button>
+      <button id="speakBriefBtn" type="button">Speak morning brief</button>
+      <button id="voiceBtn" type="button">Voice command</button>
+      <label class="check"><input type="checkbox" id="speechToggle" checked> Speech replies</label>
+    </div>
+    <p id="voiceStatus" class="muted" role="status"></p>
+  </header>
+
+  <section class="card" aria-labelledby="commandHeading">
+    <h2 id="commandHeading">Command</h2>
+    <p class="muted">Try: <em>add task call Diane</em>, <em>add reminder drink water</em>, <em>add idea video topic</em>, <em>morning lines</em>, <em>commute mode</em>, <em>office mode</em>.</p>
+    <div class="row">
+      <input id="cmd" type="text" placeholder="Type a command" autocomplete="off">
+      <button id="runBtn" type="button">Run</button>
+    </div>
+    <div id="out" class="output" role="status">Ready.</div>
+  </section>
+
+  <section class="card" aria-labelledby="briefHeading">
+    <h2 id="briefHeading">Morning brief</h2>
+    <div id="brief"></div>
+    <h3>Morning lines</h3>
+    <ol id="lines"></ol>
+  </section>
+
+  <section class="card" aria-labelledby="modeHeading">
+    <h2 id="modeHeading">Mode</h2>
+    <div class="row">
+      <button type="button" data-mode="home">Home</button>
+      <button type="button" data-mode="commute">Commute mode</button>
+      <button type="button" data-mode="office">Office mode</button>
+    </div>
+    <div id="modePanel" class="output"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="tasksHeading">
+      <h2 id="tasksHeading">Tasks</h2>
+      <div class="row"><input id="taskInput" type="text" placeholder="New task"><button id="addTaskBtn" type="button">Add</button></div>
+      <ul id="taskList" class="list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="remindersHeading">
+      <h2 id="remindersHeading">Reminders</h2>
+      <div class="row"><input id="reminderInput" type="text" placeholder="Reminder"><input id="reminderWhen" type="datetime-local"></div>
+      <button id="addReminderBtn" type="button">Add reminder</button>
+      <ul id="reminderList" class="list"></ul>
+      <p class="muted">Reminders are shown here. Background notifications come with the companion/PWA notification phase.</p>
+    </section>
+
+    <section class="card" aria-labelledby="notesHeading">
+      <h2 id="notesHeading">Notes &amp; content ideas</h2>
+      <div class="row"><input id="noteInput" type="text" placeholder="Note or content idea"><button id="addNoteBtn" type="button">Add</button></div>
+      <ul id="noteList" class="list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="moneyHeading">
+      <h2 id="moneyHeading">Money tracker</h2>
+      <div class="row">
+        <input id="moneyLabel" type="text" placeholder="Label, e.g. groceries">
+        <input id="moneyAmount" type="number" step="0.01" min="0" placeholder="Amount">
+        <select id="moneyType"><option value="expense">Expense</option><option value="income">Income</option></select>
+      </div>
+      <button id="addMoneyBtn" type="button">Add entry</button>
+      <p id="moneyTotal" class="output"></p>
+      <ul id="moneyList" class="list"></ul>
+      <p class="muted">Manual entries only. No bank connection.</p>
+    </section>
+
+    <section class="card" aria-labelledby="healthHeading">
+      <h2 id="healthHeading">Health reminders</h2>
+      <div class="row"><input id="healthInput" type="text" placeholder="e.g. drink water, walk, eye break"><input id="healthWhen" type="time"></div>
+      <button id="addHealthBtn" type="button">Add health reminder</button>
+      <ul id="healthList" class="list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="devicesHeading">
+      <h2 id="devicesHeading">Devices &amp; permissions</h2>
+      <p class="muted"><strong>Local device registry only.</strong> Listing a device here does not connect or sync it yet. Permissions below are saved on this device as your intended settings for when sync is approved and connected.</p>
+      <div class="row">
+        <input id="deviceName" type="text" placeholder="Device name, e.g. Windows PC">
+        <select id="deviceType">
+          <option>Windows PC</option><option>Mac</option><option>Phone</option><option>Tablet</option><option>Other</option>
+        </select>
+      </div>
+      <button id="addDeviceBtn" type="button">Add device</button>
+      <div id="deviceList"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="syncHeading">
+    <h2 id="syncHeading">Sync (manual, for now)</h2>
+    <p>Windows, Mac, and phone can share the same Jarvis data today by export/import: export on one device, import on the next. Automatic account sync is Phase 1b and needs your approval before any free sync account is created. See <a href="ROADMAP.md">ROADMAP.md</a>.</p>
+    <div class="row">
+      <button id="exportBtn" type="button">Export JSON</button>
+      <label class="fileLabel">Import JSON <input id="importFile" type="file" accept="application/json,.json"></label>
+    </div>
+    <p id="syncStatus" class="muted" role="status"></p>
+  </section>
+
+  <section class="card" aria-labelledby="laterHeading">
+    <h2 id="laterHeading">Coming later — not connected</h2>
+    <ul class="list">
+      <li><strong>Calendar</strong> — not connected. No events are read or shown yet.</li>
+      <li><strong>Email summary</strong> — not connected. No mail is read yet.</li>
+      <li><strong>Files search</strong> — not connected. No files are searched yet; the companion apps (Phase 2) will ask per-folder permission first.</li>
+      <li><strong>Phone voice call</strong> — Phase 3 starts as a browser/PWA tap-and-talk screen. A real phone-number call needs an approved provider and a cost check first.</li>
+      <li><strong>Smart home</strong> — later, only with devices you approve one by one.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p><small>Original by Abrar Shariff Mohammed. Local browser only in Phase 1; nothing is uploaded. Concept found via Luke Builds AI.</small></p>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

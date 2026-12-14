@@ -1,0 +1,49 @@
+/* AB Jarvis Phase 1 - simple, readable styles */
+* { box-sizing: border-box; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #050b1f;
+  color: #ffffff;
+  margin: 0;
+  padding: 24px 16px 48px;
+  line-height: 1.55;
+}
+main { max-width: 960px; margin: auto; }
+h1 { text-align: center; margin-bottom: 4px; }
+header p { text-align: center; }
+a { color: #7dd3fc; }
+.orb {
+  width: 130px; height: 130px; border-radius: 50%;
+  background: radial-gradient(circle, #7dd3fc, #2563eb 55%, transparent 72%);
+  margin: 18px auto; box-shadow: 0 0 70px #2563eb;
+}
+.card {
+  background: #101c42; padding: 18px; border-radius: 16px; margin-top: 18px;
+}
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 18px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+header .row { justify-content: center; }
+input[type="text"], input[type="number"], input[type="datetime-local"], input[type="time"], select {
+  flex: 1 1 160px; padding: 12px; border-radius: 10px; border: 0; font-size: 16px;
+}
+button, .fileLabel {
+  background: #ffc400; color: #111; border: 0; padding: 12px 18px;
+  border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 15px;
+}
+button.secondary { background: #1e2c5e; color: #fff; }
+button.small { padding: 4px 10px; font-size: 13px; }
+.fileLabel input { display: none; }
+.check { display: inline-flex; gap: 6px; align-items: center; }
+.muted { color: #aebadd; }
+.output { background: #0a1433; border-radius: 10px; padding: 12px; margin-top: 10px; white-space: pre-line; }
+.list { list-style: none; padding: 0; margin: 10px 0 0; }
+.list li {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  padding: 8px 0; border-bottom: 1px solid #22336e;
+}
+.list li:last-child { border-bottom: 0; }
+.done { text-decoration: line-through; color: #8fa0cc; }
+.device { background: #0a1433; border-radius: 12px; padding: 12px; margin-top: 12px; }
+.device h3 { margin: 0 0 6px; }
+.perms { display: flex; flex-wrap: wrap; gap: 10px; }
+footer { text-align: center; color: #8fa0cc; margin-top: 28px; }
