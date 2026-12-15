@@ -4,6 +4,8 @@
 // creates his own free project, pastes its URL + anon key, and signs in
 // does anything upload, and only to that project. No sync configured =
 // fully local, exactly like Phase 1. Export/Import JSON also still works.
+// Phase 2 adds the optional local Wi-Fi hub (hub/server.js): pairing with
+// the PIN in the hub window syncs state with the home computer only.
 
 "use strict";
 
@@ -22,6 +24,11 @@ const STORAGE_KEY = "abjarvis-v1";
 const SYNC_CONFIG_KEY = "abjarvis-sync-config";
 const SYNC_SESSION_KEY = "abjarvis-sync-session";
 const SYNC_META_KEY = "abjarvis-sync-meta";
+// Local hub pairing lives under its own keys too, same rule as sync:
+// never inside state, never in exports, never uploaded anywhere.
+const HUB_CONFIG_KEY = "abjarvis-hub-config";
+const HUB_TOKEN_KEY = "abjarvis-hub-token";
+const HUB_META_KEY = "abjarvis-hub-meta";
 
 function emptyState() {
   return {
@@ -68,9 +75,15 @@ function saveState(options) {
   // Local edits mark the data dirty and schedule an auto-sync (if signed in).
   // Applying freshly pulled remote data passes { fromSync: true } so it does
   // not immediately push itself back.
-  if (!options || !options.fromSync) {
+  const source = options && options.fromHub ? "hub"
+    : options && options.fromSync ? "sync" : null;
+  if (source !== "sync") {
     markLocalChanged();
     scheduleAutoSync();
+  }
+  if (source !== "hub") {
+    markHubLocalChanged();
+    scheduleHubSync();
   }
 }
 
@@ -87,6 +100,12 @@ function cleanState(source) {
   delete copy.access_token;
   delete copy.refresh_token;
   delete copy.anonKey;
+  delete copy.hub;
+  delete copy.hubConfig;
+  delete copy.hubToken;
+  delete copy.hubMeta;
+  delete copy.token;
+  delete copy.deviceId;
   return copy;
 }
 
@@ -755,6 +774,297 @@ async function signOutSync() {
   cloudStatus("Signed out on this device. Local Jarvis data stays here; sync settings are kept for next time.");
 }
 
+
+// ---------- Local hub sync (Phase 2, optional) ----------
+//
+// Talks to hub/server.js on AB's home computer over home Wi-Fi:
+//   POST {hub}/api/pair            {pin, deviceName} -> {token, deviceId}
+//   GET  {hub}/api/state           Bearer token -> {data, updatedAt}
+//   PUT  {hub}/api/state           Bearer token, {data} -> {updatedAt}
+//   POST {hub}/api/devices/revoke  Bearer token, {deviceId}
+// Address, token, and bookkeeping live only in this browser under their
+// own localStorage keys. Same conflict rule as Supabase: last write wins,
+// reported on the status line, never silently merged. If the hub is
+// unreachable, edits stay local and dirty, and retry on the next change
+// or a manual Sync with hub now.
+
+let hubSyncTimer = null;
+let hubSyncInFlight = false;
+
+function loadHubConfig() { return loadJsonKey(HUB_CONFIG_KEY) || {}; }
+function loadHubToken() {
+  const saved = loadJsonKey(HUB_TOKEN_KEY);
+  return saved && saved.token ? saved.token : "";
+}
+function loadHubMeta() {
+  return loadJsonKey(HUB_META_KEY) ||
+    { lastRemoteUpdatedAt: "", localChangedAt: "", dirty: false };
+}
+function saveHubMeta(meta) {
+  localStorage.setItem(HUB_META_KEY, JSON.stringify(meta));
+}
+function markHubLocalChanged() {
+  const meta = loadHubMeta();
+  meta.dirty = true;
+  meta.localChangedAt = new Date().toISOString();
+  saveHubMeta(meta);
+}
+function hubStatus(text) {
+  const node = el("hubStatus");
+  if (node) node.textContent = text;
+}
+function hubConnected() {
+  const config = loadHubConfig();
+  return Boolean(config.address && loadHubToken());
+}
+
+// Accept "192.168.1.20:8787" or a full URL; keep only the origin.
+function normalizeHubAddress(raw) {
+  let value = (raw || "").trim();
+  if (!value) return "";
+  if (!/^https?:\/\//i.test(value)) value = "http://" + value;
+  try {
+    return new URL(value).origin;
+  } catch (error) {
+    return "";
+  }
+}
+
+// An https page (GitHub Pages) cannot call an http LAN hub: browsers block
+// it as mixed content. The fix is opening Jarvis from the hub address.
+function hubMixedContentBlocked(address) {
+  return window.location.protocol === "https:" && address.startsWith("http:");
+}
+function hubMixedContentMessage(address) {
+  return "This page is https, so the browser blocks calls to the http hub at " + address +
+    ". Open Jarvis from the hub address itself instead (type " + address +
+    " in the browser on the same home Wi-Fi), then pair there. Nothing was changed.";
+}
+
+function guessDeviceName() {
+  const ua = navigator.userAgent || "";
+  if (/iPhone/i.test(ua)) return "AB iPhone";
+  if (/iPad/i.test(ua)) return "AB iPad";
+  if (/Android/i.test(ua)) return "AB Android phone";
+  if (/Macintosh|Mac OS/i.test(ua)) return "AB Mac";
+  if (/Windows/i.test(ua)) return "AB Windows PC";
+  return "AB device";
+}
+
+function fillHubForm() {
+  const config = loadHubConfig();
+  // Served by the hub itself (localhost or a LAN address): same origin.
+  // On GitHub Pages there is no hub to guess, so leave it for AB to type.
+  const servedByHub = !/\.github\.io$/i.test(window.location.hostname);
+  el("hubAddress").value = config.address ||
+    (servedByHub ? window.location.origin : "");
+  el("hubDeviceName").value = config.deviceName || guessDeviceName();
+  if (hubConnected()) {
+    hubStatus("Connected to hub at " + config.address +
+      (config.deviceName ? " as " + config.deviceName : "") +
+      ". Changes sync automatically while the hub is reachable.");
+  } else if (window.location.protocol === "https:") {
+    hubStatus("Not connected to a local hub. Tip: to use the home hub, open Jarvis " +
+      "from the hub address on your home Wi-Fi (browsers block https pages from " +
+      "calling an http hub). Supabase sync above still works from here.");
+  }
+}
+
+async function hubFetch(address, path, options) {
+  const opts = options || {};
+  const headers = { "Content-Type": "application/json" };
+  const token = loadHubToken();
+  if (opts.auth && token) headers.Authorization = "Bearer " + token;
+  let response;
+  try {
+    response = await fetch(address + path, {
+      method: opts.method || "GET",
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+  } catch (error) {
+    const err = new Error("Could not reach the hub at " + address +
+      ". Check the hub window is open on the home computer, this device is on " +
+      "the same home Wi-Fi, and the address matches the one the hub printed.");
+    err.unreachable = true;
+    throw err;
+  }
+  let data = null;
+  const text = await response.text();
+  if (text) {
+    try { data = JSON.parse(text); } catch (error) { data = null; }
+  }
+  if (!response.ok) {
+    const err = new Error((data && data.error) || ("Hub said no (" + response.status + ")."));
+    err.status = response.status;
+    throw err;
+  }
+  return data;
+}
+
+async function pairWithHub() {
+  const address = normalizeHubAddress(el("hubAddress").value);
+  const pin = el("hubPin").value.trim();
+  const deviceName = el("hubDeviceName").value.trim() || guessDeviceName();
+  if (!address) {
+    hubStatus("Type the hub address from the hub window first, like http://192.168.1.20:8787");
+    return;
+  }
+  if (hubMixedContentBlocked(address)) {
+    hubStatus(hubMixedContentMessage(address));
+    return;
+  }
+  if (!/^\d{6}$/.test(pin)) {
+    hubStatus("Type the 6-digit PIN shown in the hub window on the home computer.");
+    return;
+  }
+  hubStatus("Pairing with hub at " + address + "…");
+  try {
+    const data = await hubFetch(address, "/api/pair", {
+      method: "POST",
+      body: { pin: pin, deviceName: deviceName }
+    });
+    if (!data || !data.token) throw new Error("Pairing response was incomplete. Try again.");
+    localStorage.setItem(HUB_CONFIG_KEY, JSON.stringify({
+      address: address, deviceName: deviceName, deviceId: data.deviceId || ""
+    }));
+    localStorage.setItem(HUB_TOKEN_KEY, JSON.stringify({ token: data.token }));
+    el("hubPin").value = "";
+    el("hubAddress").value = address;
+    hubStatus("Paired with the hub as " + deviceName + ". Syncing…");
+    await hubSyncNow();
+  } catch (error) {
+    hubStatus("Pairing failed: " + error.message +
+      (error.status === 401 ? " The PIN changes every hub start; use the one in the hub window now." : ""));
+  }
+}
+
+async function pushToHub(address) {
+  const data = await hubFetch(address, "/api/state", {
+    method: "PUT",
+    auth: true,
+    body: { data: cleanState(state) }
+  });
+  const meta = loadHubMeta();
+  meta.dirty = false;
+  meta.lastRemoteUpdatedAt = (data && data.updatedAt) || new Date().toISOString();
+  saveHubMeta(meta);
+  return meta.lastRemoteUpdatedAt;
+}
+
+function applyHubRemote(remote) {
+  state = cleanState(remote.data);
+  saveState({ fromHub: true });
+  render();
+  const meta = loadHubMeta();
+  meta.dirty = false;
+  meta.lastRemoteUpdatedAt = remote.updatedAt || "";
+  saveHubMeta(meta);
+}
+
+// Pull first, then decide. Last write wins; conflicts are reported.
+async function hubSyncNow() {
+  const config = loadHubConfig();
+  if (!hubConnected()) {
+    hubStatus("Not paired with a hub yet. Start the hub at home, type its address " +
+      "and PIN above, then tap Connect / pair with hub.");
+    return;
+  }
+  const address = config.address;
+  if (hubMixedContentBlocked(address)) {
+    hubStatus(hubMixedContentMessage(address));
+    return;
+  }
+  if (hubSyncInFlight) return;
+  hubSyncInFlight = true;
+  hubStatus("Syncing with hub…");
+  try {
+    const remote = await hubFetch(address, "/api/state", { auth: true });
+    const meta = loadHubMeta();
+    if (!remote || !remote.data) {
+      await pushToHub(address);
+      hubStatus("First hub sync done: this device's Jarvis data is now saved on the " +
+        "home hub. Pair your other devices the same way.");
+      return;
+    }
+    const remoteChanged = remote.updatedAt !== meta.lastRemoteUpdatedAt;
+    if (!remoteChanged) {
+      if (meta.dirty) {
+        await pushToHub(address);
+        hubStatus("Hub synced: your latest changes are saved on the home hub.");
+      } else {
+        hubStatus("Already in sync with the hub. Nothing to upload or download.");
+      }
+      return;
+    }
+    if (!meta.dirty) {
+      applyHubRemote(remote);
+      hubStatus("Hub synced: downloaded the newest Jarvis data from the home hub.");
+      return;
+    }
+    const localTime = Date.parse(meta.localChangedAt || "") || 0;
+    const remoteTime = Date.parse(remote.updatedAt || "") || 0;
+    if (localTime >= remoteTime) {
+      await pushToHub(address);
+      hubStatus("Conflict: this device and the hub both changed. This device changed " +
+        "most recently, so its copy was kept and saved to the hub (last write wins).");
+    } else {
+      applyHubRemote(remote);
+      hubStatus("Conflict: this device and the hub both changed. The hub copy changed " +
+        "most recently, so it was kept and downloaded here (last write wins).");
+    }
+  } catch (error) {
+    if (error.status === 401) {
+      hubStatus("The hub no longer recognizes this device (it may have been revoked). " +
+        "Pair again with the PIN in the hub window. Your local data is safe here.");
+    } else {
+      hubStatus("Hub sync failed: " + error.message +
+        " Edits stay safe in this browser and will retry on the next change, " +
+        "or tap Sync with hub now when you are home.");
+    }
+  } finally {
+    hubSyncInFlight = false;
+  }
+}
+
+function scheduleHubSync() {
+  if (!hubConnected()) return;
+  clearTimeout(hubSyncTimer);
+  hubSyncTimer = setTimeout(() => { hubSyncNow(); }, 2500);
+}
+
+async function disconnectHub() {
+  const config = loadHubConfig();
+  if (!hubConnected()) {
+    hubStatus("This device is not paired with a hub.");
+    return;
+  }
+  let revoked = false;
+  try {
+    if (config.deviceId) {
+      await hubFetch(config.address, "/api/devices/revoke", {
+        method: "POST",
+        auth: true,
+        body: { deviceId: config.deviceId }
+      });
+      revoked = true;
+    }
+  } catch (error) {
+    // Hub unreachable: still clear locally, and say so honestly below.
+  }
+  localStorage.removeItem(HUB_TOKEN_KEY);
+  localStorage.removeItem(HUB_META_KEY);
+  localStorage.setItem(HUB_CONFIG_KEY, JSON.stringify({
+    address: config.address || "", deviceName: config.deviceName || ""
+  }));
+  hubStatus(revoked
+    ? "Disconnected. This device was removed from the hub and its token cleared here. " +
+      "Local Jarvis data stays in this browser."
+    : "Disconnected on this device and its token cleared here. The hub could not be " +
+      "reached, so this device may still be listed there; revoke it from the hub " +
+      "when home if you want it gone. Local Jarvis data stays in this browser.");
+}
+
 // ---------- Wiring ----------
 
 function wire() {
@@ -828,6 +1138,10 @@ function wire() {
   el("syncNowBtn").addEventListener("click", syncNow);
   el("signOutBtn").addEventListener("click", signOutSync);
 
+  el("hubConnectBtn").addEventListener("click", pairWithHub);
+  el("hubSyncBtn").addEventListener("click", hubSyncNow);
+  el("hubDisconnectBtn").addEventListener("click", disconnectHub);
+
   el("exportBtn").addEventListener("click", exportJson);
   el("importFile").addEventListener("change", (event) => {
     if (event.target.files && event.target.files[0]) importJson(event.target.files[0]);
@@ -886,8 +1200,13 @@ function wire() {
 wire();
 render();
 fillSyncForm();
+fillHubForm();
 // Pull the newest synced data on load when this device is signed in.
 // With no sync configured this does nothing and Jarvis stays local-only.
 if (syncConfigured(loadSyncConfig()) && isSignedIn()) {
   syncNow();
+}
+// Pull the newest hub data on load when this device is paired.
+if (hubConnected()) {
+  hubSyncNow();
 }

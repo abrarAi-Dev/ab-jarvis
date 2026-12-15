@@ -124,14 +124,23 @@ function securityHeaders(res) {
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-      "img-src 'self' data:; connect-src 'self' https://*.supabase.co; " +
+      "img-src 'self' data:; connect-src 'self' http: https:; " +
       "manifest-src 'self'; base-uri 'none'; form-action 'none'"
   );
   res.setHeader('Cache-Control', 'no-store');
 }
 
+function corsHeaders(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Jarvis-Pin');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  res.setHeader('Access-Control-Max-Age', '600');
+}
+
 function sendJson(res, status, value) {
   securityHeaders(res);
+  corsHeaders(res);
   const body = JSON.stringify(value);
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(body);
@@ -179,6 +188,13 @@ function isAdmin(req, body) {
 
 async function handleApi(req, res, url) {
   const ip = req.socket.remoteAddress || 'unknown';
+
+  if (req.method === 'OPTIONS') {
+    securityHeaders(res);
+    corsHeaders(res);
+    res.writeHead(204);
+    return res.end();
+  }
 
   if (url.pathname === '/api/pair' && req.method === 'POST') {
     if (pairRateLimited(ip)) {

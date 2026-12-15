@@ -58,7 +58,7 @@ always available, and confidential work data stays out until AB explicitly
 allows a category. Per-device permission toggles are still a local record;
 server-enforced per-category permissions are a later refinement if wanted.
 
-## Phase 2 — Local Wi-Fi hub (approved by AB Dec 15, 2026; built, not pushed)
+## Phase 2 — Local Wi-Fi hub (approved by AB Dec 15, 2026; built and wired in-app)
 
 AB approved: one home computer runs a local server on home Wi-Fi, phone and
 laptops connect by local address or QR, data stays home, offline capable,
@@ -88,10 +88,21 @@ Built in `hub/` (zero-dependency Node.js, no npm install):
   401, pair 200, PUT/GET state with token, no-token 401, device list gated,
   traversal paths 404, revoke then token rejected 401, pairing rate limit
   429, HTTPS mode health 200. Test data cleaned up. Not pushed yet.
-- Honest limit: the in-app "connect to local hub" wiring inside Jarvis is
-  the next step. Today the hub serves the app at home and the API is ready;
-  app.js/index.html were deliberately left untouched so existing behavior
-  and Supabase sync cannot break.
+- In-app wiring done Dec 15, 2026 (AB approved): Jarvis section 11
+  "Local hub" with address (auto-filled with the hub origin when served
+  by the hub), PIN, and device name fields, Connect/pair, Sync with hub
+  now, and Disconnect (revokes itself on the hub, clears the local
+  token). Hub address/token/meta live in separate localStorage keys,
+  never in state or exports; cleanState strips hub fields on import and
+  apply. Pairing pulls first, edits push debounced, manual sync is
+  pull-then-push, last-write-wins with a visible conflict note, and an
+  unreachable hub keeps edits local and dirty for the next retry. An
+  https page (GitHub Pages) detects the mixed-content block against an
+  http hub and guides AB to open Jarvis from the hub address. The hub
+  sends CORS plus private-network preflight headers so a Jarvis page
+  from another origin can pair; PIN/token still guard every API call.
+  Service worker cache ab-jarvis-v6, API paths never cached. Existing
+  IDs, features, and Supabase sync preserved. Not pushed yet.
 
 Later Phase 2 companion ideas (not built): a small desktop companion so
 Jarvis can do things a browser tab cannot:

@@ -44,8 +44,9 @@ One home computer can run Jarvis for the whole house: phone and laptops on
 the same home Wi-Fi open it by local address, data stays on that computer,
 and it works offline. PIN pairing, per-device tokens, and device revoke are
 built in. Exact steps: [hub/README.md](hub/README.md). The live page and
-optional Supabase sync above stay unchanged. The in-app hub connect button
-is the next step; the hub server and API are ready now.
+optional Supabase sync above stay unchanged. Pair each device inside
+Jarvis in the Local hub section with the PIN from the hub window; changes
+then sync through the home computer automatically.
 
 ## Run it locally
 

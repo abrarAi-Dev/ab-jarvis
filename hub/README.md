@@ -50,29 +50,40 @@ The address can change if the router gives the computer a new one.
 If the phone cannot connect, look at the hub window again and use the
 address it prints now.
 
-## Pairing and devices (security)
+## Pair this device inside Jarvis
 
-- The hub API (reading and saving Jarvis state on the hub) requires
-  pairing. A new device pairs with the 6-digit PIN shown in the hub
-  window: `POST /api/pair` with `{"pin": "123456", "deviceName": "AB phone"}`.
-  It receives its own random token. Only a hash of the token is stored.
+1. Open Jarvis from the hub address (step above). The **Local hub**
+   section (11) already has the hub address filled in.
+2. Type the 6-digit PIN shown in the hub window, check the device name,
+   and tap **Connect / pair with hub**.
+3. That is it. Jarvis syncs with the hub right away, then automatically
+   after every change while the hub is reachable. Tap **Sync with hub
+   now** anytime to force it.
+4. Pair the phone, Windows PC, and Mac the same way. They now share one
+   Jarvis through the home computer, no internet needed.
+
+Good to know:
+
+- If the hub is off or you are away from home, edits stay safe in that
+  browser and sync on the next change or manual sync when you are home.
+- If this device and the hub both changed since the last sync, the most
+  recent copy wins and Jarvis says so on the status line (last write
+  wins, same rule as Supabase sync).
+- **Disconnect** in the Local hub section removes this device from the
+  hub and clears its token in this browser.
+- Opening Jarvis from the live https page cannot reach an http hub
+  (browsers block that as mixed content). Jarvis will tell you, and the
+  fix is opening it from the hub address on home Wi-Fi.
 - A fresh PIN is generated every time the hub starts, so pairing only
   works while you can see the hub window. Paired devices stay paired
-  across restarts.
-- Wrong PIN tries are rate-limited: 5 failures from one device locks
+  across restarts. Wrong PIN tries are rate-limited: 5 failures locks
   pairing for 10 minutes.
-- List paired devices: `GET /api/devices` with header
-  `X-Jarvis-Pin: <current PIN>` or a paired device token.
-- Revoke a lost or old device: `POST /api/devices/revoke` with
+- Each paired device gets its own random token; only a hash is stored
+  on the hub. List devices: `GET /api/devices` with header
+  `X-Jarvis-Pin: <current PIN>` or a paired token. Revoke a lost device:
+  `POST /api/devices/revoke` with
   `{"pin": "<current PIN>", "deviceId": "<id from the list>"}`.
   Its token stops working immediately.
-
-Honest status: the hub server, pairing, state API, and revoke are built
-and tested. The in-app "connect to local hub" button inside Jarvis is
-the next step, so today the hub serves the app at home and the API is
-ready, while the app itself still saves in each browser (and Supabase
-sync still works if you signed in). Nothing existing was changed or
-broken to add the hub.
 
 ## Where data lives, backup, delete
 

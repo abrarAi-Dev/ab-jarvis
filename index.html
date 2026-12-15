@@ -25,7 +25,7 @@
       <ol id="lines" class="heroLines" aria-label="Morning lines"></ol>
     </div>
     <div class="heroFoot">
-      <p class="muted heroSub">Local-first web app. Your data stays in this browser unless you connect your own free Supabase sync below.</p>
+      <p class="muted heroSub">Local-first web app. Your data stays in this browser unless you connect your home hub or your own free Supabase sync below.</p>
       <div class="row heroActions">
         <button id="speakLinesBtn" type="button">Speak morning lines</button>
         <button id="speakBriefBtn" type="button" class="secondary">Speak morning brief</button>
@@ -36,7 +36,7 @@
     <p id="voiceStatus" class="muted" role="status"></p>
     <div class="chips" aria-hidden="true">
       <span class="chip">Local-first</span>
-      <span class="chip">Supabase sync ready</span>
+      <span class="chip">Home hub + Supabase sync</span>
       <span class="chip">Voice in &amp; out</span>
       <span class="chip">Windows · Mac · Phone</span>
     </div>
@@ -169,8 +169,32 @@
     <p id="syncStatus" class="muted" role="status"></p>
   </section>
 
+  <section class="card reveal" aria-labelledby="hubHeading">
+    <p class="cardEyebrow">11 · Local hub</p>
+    <h2 id="hubHeading">Local hub — home Wi-Fi (Phase 2)</h2>
+    <p>Connect this device to the Jarvis hub running on your home computer. Same home Wi-Fi, data stays in your house, no internet needed. Start the hub on the computer first (see <a href="https://github.com/abrarAi-Dev/ab-jarvis/blob/main/hub/README.md">hub setup guide</a>); the hub window shows the address and the 6-digit pairing PIN. When you open Jarvis from the hub address itself, the address below is already filled in.</p>
+    <div class="stack">
+      <label>Hub address
+        <input id="hubAddress" type="url" placeholder="http://192.168.1.20:8787" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Pairing PIN (shown in the hub window)
+        <input id="hubPin" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit PIN">
+      </label>
+      <label>This device name
+        <input id="hubDeviceName" type="text" placeholder="e.g. AB phone" autocomplete="off">
+      </label>
+    </div>
+    <div class="row">
+      <button id="hubConnectBtn" type="button">Connect / pair with hub</button>
+      <button id="hubSyncBtn" type="button" class="secondary">Sync with hub now</button>
+      <button id="hubDisconnectBtn" type="button" class="secondary">Disconnect</button>
+    </div>
+    <p id="hubStatus" class="output" role="status">Not connected to a local hub. Jarvis works fully in this browser.</p>
+    <p class="muted">After pairing, changes sync with the hub automatically while you are home. If the hub is off or you are away, edits stay safe in this browser and sync on the next change or when you tap Sync with hub now. Disconnect removes this device from the hub and clears its token here.</p>
+  </section>
+
   <section class="card reveal" aria-labelledby="laterHeading">
-    <p class="cardEyebrow">11 · Roadmap</p>
+    <p class="cardEyebrow">12 · Roadmap</p>
     <h2 id="laterHeading">Coming later — not connected</h2>
     <ul class="list laterList">
       <li><strong>Calendar</strong> — not connected. No events are read or shown yet.</li>
