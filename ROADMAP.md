@@ -58,9 +58,43 @@ always available, and confidential work data stays out until AB explicitly
 allows a category. Per-device permission toggles are still a local record;
 server-enforced per-category permissions are a later refinement if wanted.
 
-## Phase 2 — Windows / macOS companion
+## Phase 2 — Local Wi-Fi hub (approved by AB Dec 15, 2026; built, not pushed)
 
-A small desktop companion so Jarvis can do things a browser tab cannot:
+AB approved: one home computer runs a local server on home Wi-Fi, phone and
+laptops connect by local address or QR, data stays home, offline capable,
+PIN pairing, device revoke, encrypted local traffic where feasible, simple
+Windows and macOS start, no purchases, security first. The live PWA and
+optional Supabase sync stay intact.
+
+Built in `hub/` (zero-dependency Node.js, no npm install):
+
+- `hub/server.js` serves the Jarvis app from the parent folder (allowlist of
+  app files only, no directory traversal) plus a local state API:
+  `GET/PUT /api/state` in `hub/data/state.json` (gitignored, atomic writes,
+  2 MB JSON limit), `POST /api/pair` with the 6-digit PIN shown in the
+  terminal (fresh PIN every start, rate-limited), random per-device tokens
+  stored only as SHA-256 hashes in `hub/data/devices.json`,
+  `GET /api/devices` and `POST /api/devices/revoke` behind the admin PIN or
+  a paired token. Binds 0.0.0.0:8787 (PORT/HOST env override), prints LAN
+  URLs, uses a locally installed `qrencode` for a QR code if present and
+  never an external QR service. Security headers on every response.
+- `--https` flag: self-signed certificate via openssl for encrypted local
+  traffic, with the honest browser-warning note. Default HTTP on trusted
+  home Wi-Fi with PIN plus token. Never port-forward or expose to internet.
+- Start scripts: `hub/start-windows.bat`, `hub/start-mac.command`,
+  `hub/start-linux.sh`, each checking for free Node.js with install guidance.
+- `hub/README.md` has AB's exact steps. `.gitignore` covers `hub/data/`.
+- Verified Dec 15, 2026: syntax check, app page and health 200, wrong PIN
+  401, pair 200, PUT/GET state with token, no-token 401, device list gated,
+  traversal paths 404, revoke then token rejected 401, pairing rate limit
+  429, HTTPS mode health 200. Test data cleaned up. Not pushed yet.
+- Honest limit: the in-app "connect to local hub" wiring inside Jarvis is
+  the next step. Today the hub serves the app at home and the API is ready;
+  app.js/index.html were deliberately left untouched so existing behavior
+  and Supabase sync cannot break.
+
+Later Phase 2 companion ideas (not built): a small desktop companion so
+Jarvis can do things a browser tab cannot:
 
 - Approach: wrap the same web UI (e.g. Tauri or Electron, both free/open
   source; Tauri gives much smaller installers) so Windows and Mac share one

@@ -38,6 +38,15 @@ the app, clearly marked not connected. Windows/macOS companion apps and the
 phone voice-call interface are planned in [ROADMAP.md](ROADMAP.md). A real phone-number call would need an approved
 provider and a cost check first — no purchases by default.
 
+## Local Wi-Fi hub (Phase 2, built Dec 15, 2026)
+
+One home computer can run Jarvis for the whole house: phone and laptops on
+the same home Wi-Fi open it by local address, data stays on that computer,
+and it works offline. PIN pairing, per-device tokens, and device revoke are
+built in. Exact steps: [hub/README.md](hub/README.md). The live page and
+optional Supabase sync above stay unchanged. The in-app hub connect button
+is the next step; the hub server and API are ready now.
+
 ## Run it locally
 
 Serve this folder with any static file server, for example:

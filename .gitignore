@@ -1,0 +1,3 @@
+# Local hub private data: Jarvis state, paired-device tokens, certificates.
+# This must never be committed or pushed.
+hub/data/
