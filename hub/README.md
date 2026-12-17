@@ -145,6 +145,14 @@ because the certificate is self-made, not from a public authority.
 On your own home network that warning is expected: choose Advanced,
 then Proceed. Traffic is encrypted after that.
 
+## Voice ears: "Hey Jarvis" through glasses/headset
+
+The main PC can listen for "Hey Jarvis" through AB's Meta glasses or any
+Bluetooth headset paired as the PC's microphone, answer in his ears, and
+run the same allowlisted agent actions. Wake detection and transcription
+are fully local and free (openWakeWord + optional Vosk); no audio leaves
+the PC. Setup, pairing, mute, and honest limits: [VOICE-EARS.md](VOICE-EARS.md).
+
 ## Security rules, always
 
 - Never port-forward the hub or expose it to the public internet.

@@ -4,3 +4,10 @@ hub/data/
 # AB's personal agent routines live here; the committed routines.json is
 # only a harmless example.
 hub/routines.local.json
+# Voice ears: pairing token, venv, downloaded models, recordings, logs.
+hub/voice/config.json
+hub/voice/.venv/
+hub/voice/models/
+hub/voice/recordings/
+hub/voice/logs/
+hub/voice/__pycache__/

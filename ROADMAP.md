@@ -154,6 +154,40 @@ anywhere, awake or asleep:
   and clicking needs a vision model (the paid part of such products);
   not claimed. First real anywhere test is AB's devices on Tailscale.
 
+### Phase 2c — Voice ears (approved by AB Dec 17, 2026; built)
+
+AB's idea: combine the Agent voice section with his Meta glasses /
+Bluetooth headphones, or a single-ear Bluetooth device, so calling
+"Jarvis" (or one tap) brings Jarvis into the ear ready for a task,
+like the Meta glasses assistant. Built free on the main PC:
+
+- `hub/voice/` Python companion: openWakeWord `hey_jarvis` wake
+  detection fully offline (no API key), mic capture from the system
+  default input (Meta glasses/headset when selected), chime + spoken
+  "Yes, AB?" via OS TTS (Windows SAPI / macOS say), records one
+  command until silence or 8s.
+- Local transcription, pluggable and honest: Vosk small English model
+  (optional one-time ~40 MB download) recommended, whisper.cpp
+  supported, or none (recording saved, AB types the command). No
+  audio leaves the PC; nothing is faked.
+- Parsed commands reuse the exact Agent allowlist (system status,
+  open https page, AB-defined routine, notify) and go to the hub API
+  as a paired device with a locally stored token in gitignored
+  `hub/voice/config.json`. Unknown phrases are refused out loud.
+- Mute three ways: say "Jarvis stop listening" (Enter resumes),
+  config `enabled: false`, or Ctrl+C. Window prints LISTENING/MUTED;
+  log keeps events and labels, never audio.
+- `hub/VOICE-EARS.md`: pair Meta glasses to Windows/Mac as a headset
+  (fold arms, hold capture 5s, Bluetooth pair, set default input +
+  output), any earbud/headphones the same, setup/start scripts,
+  troubleshooting, Bluetooth range limit (near the main PC; phone +
+  Tailscale mesh away from it). Random earbuds cannot really be
+  reprogrammed and do not need to be: they are ears, the wake word
+  lives on the PC. Programmable earpiece dev kits (e.g. QuickComm,
+  about $200) noted as a paid later option, AB approval first.
+- Honest limit: code- and parser-verified here; first real test is
+  AB's glasses + mic on his main PC. Not Skydive screen control.
+
 Later Phase 2 companion ideas (not built): a small desktop companion so
 Jarvis can do things a browser tab cannot:
 

@@ -51,7 +51,11 @@ arbitrary shell) are built in. Exact steps: [hub/README.md](hub/README.md)
 and [hub/ANYWHERE-MESH.md](hub/ANYWHERE-MESH.md). The live page and
 optional Supabase sync above stay unchanged. Pair each device inside
 Jarvis in the Main PC hub section with the PIN from the hub window, then
-use the Agent section to send commands.
+use the Agent section to send commands. Voice ears (built Dec 17, 2026):
+say "Hey Jarvis" through Meta glasses / a Bluetooth headset paired to the
+main PC and Jarvis answers in your ears, fully offline wake word and
+local transcription, allowlisted actions only. Guide:
+[hub/VOICE-EARS.md](hub/VOICE-EARS.md).
 
 ## Run it locally
 

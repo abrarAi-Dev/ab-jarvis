@@ -1,0 +1,6 @@
+# AB Jarvis voice ears: free, offline wake word + mic capture.
+# Installed into a local venv by the setup scripts. Nothing here phones home;
+# the only download is the one-time hey_jarvis model during setup.
+openwakeword
+sounddevice
+numpy

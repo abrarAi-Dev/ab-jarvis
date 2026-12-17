@@ -1,0 +1,3 @@
+# Optional local speech-to-text (recommended). Free, runs on the main PC.
+# Pair it with the small English model: python get-vosk-model.py
+vosk
