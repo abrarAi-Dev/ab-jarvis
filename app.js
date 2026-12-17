@@ -4,8 +4,11 @@
 // creates his own free project, pastes its URL + anon key, and signs in
 // does anything upload, and only to that project. No sync configured =
 // fully local, exactly like Phase 1. Export/Import JSON also still works.
-// Phase 2 adds the optional local Wi-Fi hub (hub/server.js): pairing with
-// the PIN in the hub window syncs state with the home computer only.
+// Phase 2 adds the optional main-PC hub (hub/server.js): pairing with the
+// PIN in the hub window syncs state with AB's main PC, at home over Wi-Fi
+// or from anywhere over his private Tailscale network. The Agent section
+// adds device presence, a command queue for sleeping devices, and safe
+// allowlisted actions on the main PC.
 
 "use strict";
 
@@ -326,7 +329,10 @@ function runCommand(raw) {
 
 // ---------- Voice input ----------
 
-function startVoice() {
+// Voice input. Default: fill the Command box and run it locally. The
+// Agent section passes its own handler so spoken agent commands go to
+// the main PC instead.
+function startVoice(onHeard) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     el("voiceStatus").textContent =
@@ -339,9 +345,13 @@ function startVoice() {
   el("voiceStatus").textContent = "Listening… speak now.";
   recognition.onresult = (event) => {
     const heard = event.results[0][0].transcript;
-    el("cmd").value = heard;
     el("voiceStatus").textContent = "Heard: " + heard;
-    runCommand(heard);
+    if (onHeard) {
+      onHeard(heard);
+    } else {
+      el("cmd").value = heard;
+      runCommand(heard);
+    }
   };
   recognition.onerror = (event) => {
     el("voiceStatus").textContent =
@@ -933,6 +943,8 @@ async function pairWithHub() {
     el("hubAddress").value = address;
     hubStatus("Paired with the hub as " + deviceName + ". Syncing…");
     await hubSyncNow();
+    startAgentLoops();
+    agentStatus("Connected to the main PC. Send a command, or tap Main PC status.");
   } catch (error) {
     hubStatus("Pairing failed: " + error.message +
       (error.status === 401 ? " The PIN changes every hub start; use the one in the hub window now." : ""));
@@ -1052,6 +1064,7 @@ async function disconnectHub() {
   } catch (error) {
     // Hub unreachable: still clear locally, and say so honestly below.
   }
+  stopAgentLoops();
   localStorage.removeItem(HUB_TOKEN_KEY);
   localStorage.removeItem(HUB_META_KEY);
   localStorage.setItem(HUB_CONFIG_KEY, JSON.stringify({
@@ -1063,6 +1076,283 @@ async function disconnectHub() {
     : "Disconnected on this device and its token cleared here. The hub could not be " +
       "reached, so this device may still be listed there; revoke it from the hub " +
       "when home if you want it gone. Local Jarvis data stays in this browser.");
+}
+
+// ---------- Agent: presence, command queue, main-PC actions ----------
+//
+// Uses the paired hub connection above:
+//   POST {hub}/api/heartbeat        every 45s while paired (presence)
+//   GET  {hub}/api/devices          presence list + target picker
+//   POST {hub}/api/commands         queue a command (main PC runs it now,
+//                                   a sleeping device gets it on wake)
+//   GET  {hub}/api/commands         recent history for this device
+//   GET  {hub}/api/commands/pending commands waiting for THIS device,
+//                                   polled every 30s while paired
+//   POST {hub}/api/commands/:id/ack report done/failed back to the hub
+// Incoming open_url commands are NEVER auto-opened: AB taps to open.
+// The hub only accepts allowlisted actions, so nothing here can turn
+// into an arbitrary command on the main PC.
+
+let agentHeartbeatTimer = null;
+let agentPollTimer = null;
+const agentHandledIds = new Set();
+const agentIncomingUrls = {};
+
+function agentStatus(text) {
+  const node = el("agentStatus");
+  if (node) node.textContent = text;
+}
+
+function agentReady() {
+  if (!hubConnected()) {
+    agentStatus("Pair this device with the main PC hub first (section 11 above). " +
+      "At home use the Wi-Fi address; from anywhere use the main PC's private " +
+      "Tailscale address. Then agent commands work from here.");
+    return false;
+  }
+  const address = loadHubConfig().address;
+  if (hubMixedContentBlocked(address)) {
+    agentStatus(hubMixedContentMessage(address));
+    return false;
+  }
+  return true;
+}
+
+// Turn typed/spoken words into one allowlisted command. Honest parsing:
+// known shapes only, everything else gets guidance instead of a guess.
+function parseAgentCommand(raw) {
+  const text = (raw || "").trim();
+  const lower = text.toLowerCase();
+  if (!text) return null;
+  if (lower === "status" || lower === "system status" || lower === "main pc status") {
+    return { type: "system_status", payload: {}, label: "system status" };
+  }
+  if (lower === "open portfolio" || lower === "portfolio") {
+    return { type: "open_url", payload: { url: "https://abrarai-dev.github.io/" }, label: "open portfolio" };
+  }
+  if (lower === "open jarvis" || lower === "jarvis") {
+    return { type: "open_url", payload: { url: "https://abrarai-dev.github.io/ab-jarvis/" }, label: "open Jarvis" };
+  }
+  if (lower.startsWith("open https://")) {
+    return { type: "open_url", payload: { url: text.slice(5).trim() }, label: "open " + text.slice(5).trim() };
+  }
+  if (lower.startsWith("routine ")) {
+    const name = text.slice(8).trim();
+    return { type: "open_routine", payload: { name: name }, label: "routine " + name };
+  }
+  if (lower.startsWith("notify ")) {
+    const message = text.slice(7).trim();
+    return { type: "notify", payload: { message: message }, label: "notify: " + message };
+  }
+  return null;
+}
+
+function agentCommandLabel(command) {
+  const payload = command.payload || {};
+  if (command.type === "open_url") return "open " + (payload.url || "");
+  if (command.type === "open_routine") return "routine " + (payload.name || "");
+  if (command.type === "notify") return "notify: " + (payload.message || "");
+  if (command.type === "system_status") return "system status";
+  return command.type;
+}
+
+function agentResultText(command) {
+  const result = command.result;
+  if (!result || typeof result !== "object") return "";
+  if (result.error) return " — " + result.error;
+  if (command.type === "system_status" && result.platform) {
+    return " — " + result.platform + ", up " + Math.round((result.uptimeSeconds || 0) / 3600) +
+      "h, free memory " + result.freeMemoryMb + " MB of " + result.totalMemoryMb + " MB";
+  }
+  if (result.dryRun) return " — recorded (dry run)";
+  if (result.wouldRun) return " — would open (dry run)";
+  return "";
+}
+
+async function sendAgentCommand(rawText) {
+  const parsed = parseAgentCommand(rawText);
+  if (!parsed) {
+    agentStatus("I can send these safely: 'system status', 'open portfolio', " +
+      "'open jarvis', 'open https://…', 'routine <name>', 'notify <message>'. " +
+      "Anything else stays a local Jarvis command in section 01.");
+    return;
+  }
+  if (!agentReady()) return;
+  const target = el("agentTarget").value || "main-pc";
+  const address = loadHubConfig().address;
+  agentStatus("Sending '" + parsed.label + "'…");
+  try {
+    const data = await hubFetch(address, "/api/commands", {
+      method: "POST",
+      auth: true,
+      body: { targetDeviceId: target, type: parsed.type, payload: parsed.payload }
+    });
+    const command = data && data.command;
+    if (command && target === "main-pc") {
+      agentStatus("Main PC: " + parsed.label + " — " + command.status + agentResultText(command) + ".");
+      speak("Done, AB. " + parsed.label + " " + command.status + ".");
+    } else if (command) {
+      agentStatus("Queued for that device. If it is asleep, the command waits on " +
+        "the main PC and arrives when it wakes (kept up to 7 days).");
+    }
+    refreshAgent();
+  } catch (error) {
+    agentStatus("Could not send: " + error.message);
+  }
+}
+
+function renderAgentPresence(devices, mainPc) {
+  const now = Date.now();
+  const rows = [];
+  const all = [mainPc].concat(devices || []);
+  all.forEach((device) => {
+    if (!device) return;
+    const seen = device.lastSeenAt
+      ? new Date(device.lastSeenAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : "never";
+    rows.push("<li><span>" + (device.online ? "🟢" : "⚪") + " " +
+      escapeHtml(device.name) +
+      (device.platform ? " <span class='muted'>(" + escapeHtml(device.platform) + ")</span>" : "") +
+      "</span><span class='muted'>" +
+      (device.online ? "online now" : "last seen " + seen) + "</span></li>");
+  });
+  el("agentPresence").innerHTML = rows.length
+    ? rows.join("")
+    : "<li><span class='muted'>No paired devices yet.</span></li>";
+
+  // Rebuild the target picker, keeping AB's current choice.
+  const select = el("agentTarget");
+  const current = select.value || "main-pc";
+  const myId = loadHubConfig().deviceId || "";
+  let options = "<option value='main-pc'>Main PC (the brain)</option>";
+  (devices || []).forEach((device) => {
+    options += "<option value='" + escapeHtml(device.id) + "'>" +
+      escapeHtml(device.name) + (device.id === myId ? " (this device)" : "") +
+      (device.online ? " · online" : " · asleep/offline, will queue") + "</option>";
+  });
+  select.innerHTML = options;
+  select.value = Array.from(select.options).some((o) => o.value === current)
+    ? current : "main-pc";
+  void now;
+}
+
+function renderAgentHistory(commands) {
+  const list = el("agentHistory");
+  if (!commands || !commands.length) {
+    list.innerHTML = "<li><span class='muted'>No commands yet.</span></li>";
+    return;
+  }
+  list.innerHTML = commands.map((command) =>
+    "<li><span>" + escapeHtml(agentCommandLabel(command)) +
+    " <span class='muted'>→ " +
+    escapeHtml(command.targetDeviceId === "main-pc" ? "main PC" : "device") +
+    "</span></span><span class='muted'>" + escapeHtml(command.status) +
+    escapeHtml(agentResultText(command)) + "</span></li>"
+  ).join("");
+}
+
+async function refreshAgent() {
+  if (!hubConnected()) return;
+  const address = loadHubConfig().address;
+  if (hubMixedContentBlocked(address)) return;
+  try {
+    const devicesData = await hubFetch(address, "/api/devices", { auth: true });
+    renderAgentPresence(devicesData.devices, devicesData.mainPc);
+    const historyData = await hubFetch(address, "/api/commands?limit=20", { auth: true });
+    renderAgentHistory(historyData.commands);
+  } catch (error) {
+    agentStatus("Agent refresh failed: " + error.message);
+  }
+}
+
+async function ackAgentCommand(commandId, status, result) {
+  try {
+    await hubFetch(loadHubConfig().address, "/api/commands/" + commandId + "/ack", {
+      method: "POST",
+      auth: true,
+      body: { status: status, result: result }
+    });
+  } catch (error) {
+    // Ack failed (hub went away): the command stays delivered and will be
+    // offered again next poll; handled-ids stop it repeating this session.
+  }
+  refreshAgent();
+}
+
+// Commands sent TO this device. notify shows here; open_url waits for
+// AB's tap, never auto-opens; anything else is honestly refused.
+async function pollAgentCommands() {
+  if (!hubConnected()) return;
+  const address = loadHubConfig().address;
+  if (hubMixedContentBlocked(address)) return;
+  let data;
+  try {
+    data = await hubFetch(address, "/api/commands/pending", { auth: true });
+  } catch (error) {
+    return; // Hub unreachable: try again next poll, quietly.
+  }
+  (data.commands || []).forEach((command) => {
+    if (agentHandledIds.has(command.id)) return;
+    agentHandledIds.add(command.id);
+    if (command.type === "notify") {
+      const message = (command.payload && command.payload.message) || "";
+      agentStatus("Note from " + (command.fromDeviceName || "another device") + ": " + message);
+      speak(message);
+      ackAgentCommand(command.id, "done", { shown: true });
+    } else if (command.type === "open_url") {
+      const url = (command.payload && command.payload.url) || "";
+      agentIncomingUrls[command.id] = url;
+      el("agentIncoming").innerHTML =
+        "<div class='output'>A device asked this one to open:<br><strong>" +
+        escapeHtml(url) + "</strong><br>" +
+        "<button type='button' data-agent-open='" + escapeHtml(command.id) + "'>Open it</button> " +
+        "<button type='button' class='secondary' data-agent-dismiss='" +
+        escapeHtml(command.id) + "'>Dismiss</button></div>";
+      agentStatus("Incoming link waiting for your tap below. Nothing opens by itself.");
+    } else {
+      ackAgentCommand(command.id, "failed", {
+        error: "This browser device can only receive notify and open_url. " +
+          "Routines and status run on the main PC."
+      });
+    }
+  });
+}
+
+async function sendHeartbeat() {
+  if (!hubConnected()) return;
+  const address = loadHubConfig().address;
+  if (hubMixedContentBlocked(address)) return;
+  try {
+    await hubFetch(address, "/api/heartbeat", {
+      method: "POST",
+      auth: true,
+      body: {
+        deviceName: loadHubConfig().deviceName || guessDeviceName(),
+        platform: navigator.platform || ""
+      }
+    });
+  } catch (error) {
+    // Offline/asleep network: presence simply ages on the hub.
+  }
+}
+
+// Presence + queue loops run only while paired. Started on load and
+// after pairing; stopped on disconnect.
+function startAgentLoops() {
+  stopAgentLoops();
+  if (!hubConnected()) return;
+  sendHeartbeat();
+  pollAgentCommands();
+  refreshAgent();
+  agentHeartbeatTimer = setInterval(sendHeartbeat, 45000);
+  agentPollTimer = setInterval(() => { pollAgentCommands(); refreshAgent(); }, 30000);
+}
+
+function stopAgentLoops() {
+  clearInterval(agentHeartbeatTimer);
+  clearInterval(agentPollTimer);
+  agentHeartbeatTimer = null;
+  agentPollTimer = null;
 }
 
 // ---------- Wiring ----------
@@ -1142,6 +1432,29 @@ function wire() {
   el("hubSyncBtn").addEventListener("click", hubSyncNow);
   el("hubDisconnectBtn").addEventListener("click", disconnectHub);
 
+  el("agentSendBtn").addEventListener("click", () => {
+    sendAgentCommand(el("agentCommand").value);
+  });
+  el("agentCommand").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") sendAgentCommand(el("agentCommand").value);
+  });
+  el("agentVoiceBtn").addEventListener("click", () => {
+    startVoice((heard) => {
+      el("agentCommand").value = heard;
+      sendAgentCommand(heard);
+    });
+  });
+  el("agentRefreshBtn").addEventListener("click", () => {
+    if (agentReady()) refreshAgent();
+  });
+  document.querySelectorAll("[data-agent-quick]").forEach((button) => {
+    button.addEventListener("click", () => {
+      el("agentTarget").value = "main-pc";
+      el("agentCommand").value = button.getAttribute("data-agent-quick");
+      sendAgentCommand(el("agentCommand").value);
+    });
+  });
+
   el("exportBtn").addEventListener("click", exportJson);
   el("importFile").addEventListener("change", (event) => {
     if (event.target.files && event.target.files[0]) importJson(event.target.files[0]);
@@ -1177,6 +1490,27 @@ function wire() {
       saveState();
       render();
     }
+    // Incoming open_url: opens only on AB's tap, then acks to the hub.
+    const openId = event.target.getAttribute && event.target.getAttribute("data-agent-open");
+    if (openId) {
+      const url = agentIncomingUrls[openId] || "";
+      delete agentIncomingUrls[openId];
+      el("agentIncoming").innerHTML = "";
+      if (/^https:\/\//i.test(url)) {
+        window.open(url, "_blank", "noopener");
+        ackAgentCommand(openId, "done", { opened: url });
+      } else {
+        ackAgentCommand(openId, "failed", { error: "Refused a non-https link." });
+      }
+      return;
+    }
+    const dismissId = event.target.getAttribute && event.target.getAttribute("data-agent-dismiss");
+    if (dismissId) {
+      delete agentIncomingUrls[dismissId];
+      el("agentIncoming").innerHTML = "";
+      agentStatus("Incoming link dismissed. Nothing was opened.");
+      ackAgentCommand(dismissId, "failed", { error: "Dismissed by AB on this device." });
+    }
   });
   document.addEventListener("change", (event) => {
     const permSpec = event.target.getAttribute && event.target.getAttribute("data-perm");
@@ -1206,7 +1540,9 @@ fillHubForm();
 if (syncConfigured(loadSyncConfig()) && isSignedIn()) {
   syncNow();
 }
-// Pull the newest hub data on load when this device is paired.
+// Pull the newest hub data on load when this device is paired, and
+// start presence heartbeat + command-queue polling for the Agent section.
 if (hubConnected()) {
   hubSyncNow();
+  startAgentLoops();
 }

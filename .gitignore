@@ -1,3 +1,6 @@
 # Local hub private data: Jarvis state, paired-device tokens, certificates.
 # This must never be committed or pushed.
 hub/data/
+# AB's personal agent routines live here; the committed routines.json is
+# only a harmless example.
+hub/routines.local.json

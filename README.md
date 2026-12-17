@@ -38,15 +38,20 @@ the app, clearly marked not connected. Windows/macOS companion apps and the
 phone voice-call interface are planned in [ROADMAP.md](ROADMAP.md). A real phone-number call would need an approved
 provider and a cost check first — no purchases by default.
 
-## Local Wi-Fi hub (Phase 2, built Dec 15, 2026)
+## Main PC hub + anywhere mesh + agent (Phase 2/2b, built Dec 15–17, 2026)
 
-One home computer can run Jarvis for the whole house: phone and laptops on
-the same home Wi-Fi open it by local address, data stays on that computer,
-and it works offline. PIN pairing, per-device tokens, and device revoke are
-built in. Exact steps: [hub/README.md](hub/README.md). The live page and
+AB's fixed main PC, the one he carries everywhere, is the brain. It runs
+the Jarvis hub; phone and other laptops connect on the same Wi-Fi at home
+or from anywhere through his private Tailscale network. Data stays on the
+main PC. PIN pairing, per-device tokens, device revoke, presence
+(online/last seen), a command queue for sleeping devices (delivered on
+wake, kept 7 days), and allowlisted agent actions on the main PC
+(open https page, AB-defined routine, notify, system status — never
+arbitrary shell) are built in. Exact steps: [hub/README.md](hub/README.md)
+and [hub/ANYWHERE-MESH.md](hub/ANYWHERE-MESH.md). The live page and
 optional Supabase sync above stay unchanged. Pair each device inside
-Jarvis in the Local hub section with the PIN from the hub window; changes
-then sync through the home computer automatically.
+Jarvis in the Main PC hub section with the PIN from the hub window, then
+use the Agent section to send commands.
 
 ## Run it locally
 

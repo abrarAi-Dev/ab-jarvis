@@ -1,9 +1,10 @@
-# AB Jarvis local Wi-Fi hub (Phase 2)
+# AB Jarvis main PC hub (Phase 2 + anywhere mesh)
 
-One computer at home runs Jarvis for the whole house. Phone and laptops on
-the same home Wi-Fi open it by local address. Data stays on that computer.
-No internet, no account, no purchases. It works offline as long as the
-home Wi-Fi router is on.
+AB's fixed main PC — the one he carries everywhere — is the brain. It runs
+this hub; phone and other laptops connect to it on the same Wi-Fi at home,
+or from anywhere through AB's private Tailscale network
+(see [ANYWHERE-MESH.md](ANYWHERE-MESH.md)). Data stays on the main PC.
+No purchases. At home it works offline as long as the Wi-Fi router is on.
 
 The live web version (https://abrarai-dev.github.io/ab-jarvis/) and the
 optional Supabase sync stay exactly as they are. The hub is a separate,
@@ -11,7 +12,8 @@ private way to run Jarvis at home.
 
 ## What you need
 
-- One Windows PC or Mac that stays at home, connected to home Wi-Fi.
+- AB's main Windows PC or Mac, connected to Wi-Fi wherever he is.
+  Keep it awake and plugged in while Jarvis should be reachable.
 - Node.js (free) on that computer: https://nodejs.org , LTS version.
   The start scripts check for it and tell you if it is missing.
 - Phone or laptop on the same home Wi-Fi.
@@ -85,10 +87,43 @@ Good to know:
   `{"pin": "<current PIN>", "deviceId": "<id from the list>"}`.
   Its token stops working immediately.
 
+## Agent commands, presence, and the command queue
+
+Jarvis section 12 (**Agent**) talks to the hub:
+
+- **Presence**: paired devices heartbeat every 45 seconds while Jarvis
+  is open (`POST /api/heartbeat`). `GET /api/devices` shows each device
+  with `lastSeenAt` and `online` (seen within 90 seconds), plus the main
+  PC itself.
+- **Command queue**: `POST /api/commands` with
+  `{"targetDeviceId": "main-pc" or a device id, "type": ..., "payload": {...}}`.
+  Commands for a device wait in `hub/data/commands.json` until it wakes
+  and polls `GET /api/commands/pending`, then it acks with
+  `POST /api/commands/:id/ack`. Statuses: queued, delivered, done,
+  failed. Commands expire after 7 days; history is capped.
+  `GET /api/commands` returns recent history for the calling device.
+- **Main PC actions** run immediately and only from this allowlist:
+  `open_url` (https only), `open_routine` (a routine AB defined locally
+  in `hub/routines.local.json`; copy `hub/routines.json` to start),
+  `notify` (prints in the hub window), `system_status`. Unknown or
+  sensitive actions are rejected. There is no arbitrary shell from the
+  network, ever. Every main-PC execution is logged to
+  `hub/data/agent-log.json` (capped).
+- A browser device receiving commands shows `notify` notes and waits
+  for AB's tap before opening any `open_url` link. Nothing auto-opens.
+- Test mode: `JARVIS_AGENT_DRY_RUN=1 node hub/server.js` records what
+  would launch instead of launching it.
+
+Anywhere access (different Wi-Fi, mobile data) is Tailscale only:
+[ANYWHERE-MESH.md](ANYWHERE-MESH.md) has the free setup, sleep/queue
+behavior, and honest Wake-on-LAN limits.
+
 ## Where data lives, backup, delete
 
-- Jarvis state: `hub/data/state.json` on the home computer.
-- Paired devices (token hashes only): `hub/data/devices.json`.
+- Jarvis state: `hub/data/state.json` on the main PC.
+- Paired devices (token hashes only, presence): `hub/data/devices.json`.
+- Command queue/history: `hub/data/commands.json`.
+- Agent execution log: `hub/data/agent-log.json`.
 - Back up by copying the `hub/data/` folder somewhere safe.
 - Delete everything by stopping the hub and deleting `hub/data/`.
 - `hub/data/` is gitignored. It is never committed or pushed.
@@ -112,8 +147,9 @@ then Proceed. Traffic is encrypted after that.
 
 ## Security rules, always
 
-- Home Wi-Fi only. Never port-forward the hub, never expose it to the
-  internet, never run it on public or office Wi-Fi you do not control.
+- Never port-forward the hub or expose it to the public internet.
+  Anywhere access goes through Tailscale's private network only.
+  Do not pair devices on public or office Wi-Fi you do not control.
 - Only pair your own devices. Revoke any device you lose or sell.
 - The PIN is shown only in the hub window. Do not share screenshots of it.
 - Keep confidential work data out of Jarvis, same as always.

@@ -5,6 +5,14 @@ with futuristic and daily-useful features. Free tools only, no purchases.
 Privacy first: nothing syncs or connects without AB's approval, and every
 device gets its own permissions.
 
+Corrected goal (AB, Dec 17, 2026): one fixed main PC that AB carries
+everywhere is the brain. All his devices connect to that PC wherever they
+are on Wi-Fi, awake or asleep (commands queue on the main PC and deliver
+on wake). Jarvis agent mode follows the Skydive / Agent Mode pattern
+(talk, it acts on the main PC) with free tools only: allowlisted safe
+actions and AB-defined routines today; free-form screen clicking needs a
+vision model and is not claimed.
+
 Status: v1 live page https://abrarai-dev.github.io/ab-jarvis/ was verified
 live on Dec 13, 2026 evening, after an earlier 404 while Pages was still
 coming up.
@@ -103,6 +111,48 @@ Built in `hub/` (zero-dependency Node.js, no npm install):
   from another origin can pair; PIN/token still guard every API call.
   Service worker cache ab-jarvis-v6, API paths never cached. Existing
   IDs, features, and Supabase sync preserved. Not pushed yet.
+
+### Phase 2b — Anywhere mesh + agent commands (approved by AB Dec 17, 2026; built)
+
+The main PC AB carries is the brain; every device connects to it from
+anywhere, awake or asleep:
+
+- Presence: paired devices heartbeat every 45s while Jarvis is open;
+  `GET /api/devices` reports `lastSeenAt` + `online` (seen within 90s)
+  and the main PC itself. Stored in `hub/data/devices.json` (token
+  hashes only, as before).
+- Command queue: `POST /api/commands` (target `main-pc` or a paired
+  device), `GET /api/commands/pending` on wake/poll,
+  `POST /api/commands/:id/ack`, history via `GET /api/commands`.
+  Persisted in `hub/data/commands.json`, payload and history capped,
+  commands expire after 7 days, statuses queued/delivered/done/failed.
+  A sleeping device receives everything when it wakes; nothing acts on
+  a sleeping device before then (hardware truth, stated plainly).
+- Agent actions on the main PC, allowlist only: `open_url` (https only,
+  no credentials in URL), `open_routine` (routines AB defines locally in
+  gitignored `hub/routines.local.json`, example in `hub/routines.json`;
+  steps are open_url/notify or a local program run with an argument
+  array and no shell), `notify`, `system_status`. Unknown/sensitive
+  actions rejected; no arbitrary shell from the network. Executions
+  logged to capped `hub/data/agent-log.json`.
+  `JARVIS_AGENT_DRY_RUN=1` records instead of launching (used in tests).
+- Jarvis section 12 "Agent": target picker from presence, typed/voice
+  command, quick actions (main PC status, open portfolio, open Jarvis),
+  presence list, command history, heartbeat + pending poll loops while
+  paired. Incoming `open_url` waits for AB's tap, never auto-opens;
+  incoming `notify` shows and speaks. Existing IDs, Supabase sync, and
+  hub sync preserved. Service worker cache ab-jarvis-v7.
+- Anywhere reach: `hub/ANYWHERE-MESH.md` — free Tailscale personal plan
+  on main PC (Windows/Mac), iPhone, and other laptops; same account,
+  MagicDNS name, hub address `http://<main-pc-name>:8787` in Jarvis from
+  anywhere; keep the main PC awake/plugged in; sleep queue behavior;
+  honest Wake-on-LAN limits; security rules and troubleshooting.
+  Never port-forward; Tailscale's private network is the only anywhere
+  path.
+- Honest limits: iPhone can send commands and receive notes/links on
+  tap, it cannot be remote-controlled. Skydive-style screen watching
+  and clicking needs a vision model (the paid part of such products);
+  not claimed. First real anywhere test is AB's devices on Tailscale.
 
 Later Phase 2 companion ideas (not built): a small desktop companion so
 Jarvis can do things a browser tab cannot:

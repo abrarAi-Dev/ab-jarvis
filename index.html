@@ -171,8 +171,8 @@
 
   <section class="card reveal" aria-labelledby="hubHeading">
     <p class="cardEyebrow">11 · Local hub</p>
-    <h2 id="hubHeading">Local hub — home Wi-Fi (Phase 2)</h2>
-    <p>Connect this device to the Jarvis hub running on your home computer. Same home Wi-Fi, data stays in your house, no internet needed. Start the hub on the computer first (see <a href="https://github.com/abrarAi-Dev/ab-jarvis/blob/main/hub/README.md">hub setup guide</a>); the hub window shows the address and the 6-digit pairing PIN. When you open Jarvis from the hub address itself, the address below is already filled in.</p>
+    <h2 id="hubHeading">Main PC hub — home Wi-Fi or anywhere</h2>
+    <p>Connect this device to the Jarvis hub running on your main PC, the one you carry everywhere. At home use the local Wi-Fi address; from anywhere use your private Tailscale address for that PC (guide: <a href="https://github.com/abrarAi-Dev/ab-jarvis/blob/main/hub/ANYWHERE-MESH.md">anywhere mesh</a>). Data stays on the main PC. Start the hub there first (see <a href="https://github.com/abrarAi-Dev/ab-jarvis/blob/main/hub/README.md">hub setup guide</a>); the hub window shows the address and the 6-digit pairing PIN. When you open Jarvis from the hub address itself, the address below is already filled in.</p>
     <div class="stack">
       <label>Hub address
         <input id="hubAddress" type="url" placeholder="http://192.168.1.20:8787" autocomplete="off" spellcheck="false">
@@ -193,8 +193,40 @@
     <p class="muted">After pairing, changes sync with the hub automatically while you are home. If the hub is off or you are away, edits stay safe in this browser and sync on the next change or when you tap Sync with hub now. Disconnect removes this device from the hub and clears its token here.</p>
   </section>
 
+  <section class="card reveal" aria-labelledby="agentHeading">
+    <p class="cardEyebrow">12 · Agent</p>
+    <h2 id="agentHeading">Agent — main PC &amp; devices</h2>
+    <p>Your main PC is the brain. Pair this device with its hub above (same Wi-Fi at home, or your private Tailscale address from anywhere — see the anywhere mesh guide in the repo), then send it commands from here. Sleeping devices are not woken by magic: their commands wait safely on the main PC and arrive when they wake. The main PC only ever runs safe, approved actions — open an https page, run a routine you defined on it, show a note, or report its status. It never runs arbitrary commands from the network.</p>
+    <div class="stack">
+      <label>Send to
+        <select id="agentTarget">
+          <option value="main-pc">Main PC (the brain)</option>
+        </select>
+      </label>
+      <label>Command
+        <input id="agentCommand" type="text" placeholder="e.g. system status · open portfolio · open https://example.com · routine morning-start · notify drink water" autocomplete="off">
+      </label>
+    </div>
+    <div class="row">
+      <button id="agentSendBtn" type="button">Send command</button>
+      <button id="agentVoiceBtn" type="button" class="secondary">Voice command</button>
+      <button id="agentRefreshBtn" type="button" class="secondary">Refresh devices</button>
+    </div>
+    <div class="row">
+      <button type="button" class="secondary" data-agent-quick="system status">Main PC status</button>
+      <button type="button" class="secondary" data-agent-quick="open portfolio">Open portfolio on main PC</button>
+      <button type="button" class="secondary" data-agent-quick="open jarvis">Open Jarvis on main PC</button>
+    </div>
+    <p id="agentStatus" class="output" role="status">Pair with the main PC hub above to use agent commands.</p>
+    <div id="agentIncoming"></div>
+    <h3>Devices</h3>
+    <ul id="agentPresence" class="list"><li><span class="muted">Not connected to the hub yet.</span></li></ul>
+    <h3>Command history</h3>
+    <ul id="agentHistory" class="list"><li><span class="muted">No commands yet.</span></li></ul>
+  </section>
+
   <section class="card reveal" aria-labelledby="laterHeading">
-    <p class="cardEyebrow">12 · Roadmap</p>
+    <p class="cardEyebrow">13 · Roadmap</p>
     <h2 id="laterHeading">Coming later — not connected</h2>
     <ul class="list laterList">
       <li><strong>Calendar</strong> — not connected. No events are read or shown yet.</li>

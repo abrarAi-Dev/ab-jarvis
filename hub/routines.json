@@ -1,0 +1,31 @@
+{
+    "_about": "Example agent routines for the AB Jarvis main PC. Copy this file to routines.local.json (gitignored, never pushed) and edit it there with your own routines. A routine runs ONLY on the main PC, ONLY when a paired device sends open_routine with its exact name. Steps run in order, max 10. Step kinds: open_url (https only), notify (prints in the hub window), or command + args (a program already on the main PC, run with an argument array and no shell, so nothing can chain extra commands). Never put passwords or secrets here.",
+    "routines": {
+        "morning-start": {
+            "description": "Harmless example: open the portfolio and Jarvis live page on the main PC.",
+            "steps": [
+                {
+                    "action": "notify",
+                    "message": "Morning start routine running on the main PC."
+                },
+                {
+                    "action": "open_url",
+                    "url": "https://abrarai-dev.github.io/"
+                },
+                {
+                    "action": "open_url",
+                    "url": "https://abrarai-dev.github.io/ab-jarvis/"
+                }
+            ]
+        },
+        "say-hello": {
+            "description": "Harmless test routine: prints one line in the hub window, opens nothing.",
+            "steps": [
+                {
+                    "action": "notify",
+                    "message": "Hello AB. The Jarvis agent routine works."
+                }
+            ]
+        }
+    }
+}
